@@ -51,6 +51,12 @@ test('Pulse IQ Share JVM host → Worker → QR scanner and iPad screen', async 
   t.after(() => browser.close())
   const p = await browser.newPage({ viewport: { width: 1024, height: 768 }, isMobile: true, hasTouch: true })
   const errors = []
+  let screenRequests = 0
+  p.on('websocket', (ws) =>
+    ws.on('framesent', ({ payload }) => {
+      if (Buffer.isBuffer(payload) && payload[4] === 80) screenRequests++
+    }),
+  )
   p.on('pageerror', (e) => errors.push(e.message))
   p.setDefaultTimeout(15000)
   await p.goto(url + '/studio')
@@ -73,8 +79,21 @@ test('Pulse IQ Share JVM host → Worker → QR scanner and iPad screen', async 
     assert.equal((await lines.next()).value, 'paired')
     await p.waitForSelector('#screen:visible')
     assert.equal(await p.locator('#screen').evaluate((e) => e.naturalWidth), 360)
-    await p.waitForTimeout(500)
     if (process.env.PHONE_SCREENSHOT) await p.screenshot({ path: process.env.PHONE_SCREENSHOT })
+    await p.click('#chartTab')
+    const before = screenRequests
+    assert.ok(before >= 5)
+    await p.waitForTimeout(1600)
+    assert.equal(screenRequests, before, 'no new images needed when looking at the price chart')
+    await p.click('#phoneTab')
+    await p.waitForTimeout(350)
+    assert.ok(screenRequests > before, 'switching back resumes the paired screen')
+    await p.click('[data-page="lab"]')
+    const duringLab = screenRequests
+    await p.waitForTimeout(1600)
+    assert.equal(screenRequests, duringLab, 'opening results pauses requests too')
+    await p.click('[data-page="desk"]')
+    await p.waitForSelector('#screen:visible')
     await p.waitForSelector('#screen', { state: 'hidden' })
     assert.match(await p.locator('#wutStatus').innerText(), /ด้านหน้า/)
     assert.deepEqual(errors, [])

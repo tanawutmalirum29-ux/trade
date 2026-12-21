@@ -36,6 +36,7 @@ function toast(s){
 function choosePage(page){
   lab=page==='lab'
   $('lab').hidden=!lab;$('desk').hidden=lab
+  receiver.resumeIfWatching()
   document.querySelectorAll('[data-page]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.page===page)))
   if(lab)renderResults()
   else redraw()
@@ -137,6 +138,7 @@ function interrupt(msg){
 function toggleStudy(on){
   if(!on)interrupt('หยุดศึกษาแล้ว')
   studying=on
+  receiver.resumeIfWatching()
   $('studyBtn').className=on?'danger':'primary'
   $('studyBtn').innerHTML=icon(on?'Pause':'Play')+(on?'พักการศึกษา':'เริ่มศึกษา')
   if(on){
@@ -250,11 +252,12 @@ $('modelBtn').onclick=()=>modelDialog()
 
 function displayPhone(show){
   phone=show
+  receiver.resumeIfWatching()
   $('phone').hidden=!show;$('plot').hidden=show
   $('chartTab').setAttribute('aria-pressed',String(!show))
   $('phoneTab').setAttribute('aria-pressed',String(show))
   $('vision').hidden=!hasFrame()
-  text('wutLabel',receiver.streaming?'จัดการจอ':receiver.paired?'เลือกแอป':'สแกน QR จอ')
+  text('wutLabel',receiver.streaming||receiver.pulse?'จัดการจอ':receiver.paired?'เลือกแอป':'สแกน QR จอ')
   if(!show){$('phone').classList.remove('expanded');redraw()}
 }
 let latest=null
@@ -273,6 +276,7 @@ function clearImage(msg){
   displayPhone(phone)
 }
 const receiver=new Receiver({
+  watching:()=>studying||(!lab&&phone),
   frame(img,start){
     if(crop&&(img.naturalWidth!==crop.w||img.naturalHeight!==crop.h)){
       clearImage('ขนาดภาพเปลี่ยน');toast('เลือกกรอบใหม่ก่อนเปิดอ่านภาพ')

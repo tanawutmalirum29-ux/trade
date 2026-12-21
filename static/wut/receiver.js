@@ -27,7 +27,7 @@ async function webPeer(row,body,signal) {
     const response=row.pulse?await phonePacket(row.id,packet,signal):await ((frame&&liveFrame(row.id,packet,signal))||fetch('/api/studio/wut',{
       method:'POST',signal,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',
       headers:{'Content-Type':'application/octet-stream','X-Wut-Route':row.id,'X-Pulse':'paper'},body:packet}))
-    if (!response.ok) throw Object.assign(Error('ส่งข้อมูล Wut ไม่สำเร็จ ตรวจโฮสต์และ QR'),{status:response.status})
+    if (!response.ok) throw Object.assign(Error('ส่งข้อมูลไม่สำเร็จ ตรวจมือถือและ QR'),{status:response.status})
     const size=Number(response.headers.get("x-wut-length") ?? response.headers.get("content-length"))
     if (!Number.isSafeInteger(size) || size<28 || size>4194304 || !response.body) problem('response')
     const answer = new Uint8Array(size)
@@ -78,6 +78,7 @@ export class Receiver{
   #controller=new AbortController()
   #timer
   #age
+  #waiting=false
   #version=0
   #call(row,body,timeout=8500){
     const request=new AbortController()
@@ -89,8 +90,12 @@ export class Receiver{
       clearTimeout(timer);parent.removeEventListener('abort',abort)
     })
   }
-  constructor({frame,status,expired}){
+  constructor({frame,status,expired,watching=()=>true}){
     this.frame=frame;this.status=status;this.expired=expired
+    this.watching=watching
+  }
+  resumeIfWatching(){
+    if(this.#waiting&&this.watching())this.#poll(this.#version)
   }
   get paired(){return this.#row!==null}
   get pulse(){return !!this.#row?.pulse}
@@ -144,6 +149,9 @@ export class Receiver{
   }
   async #poll(v){
     if(!this.#binding||v!==this.#version||document.hidden)return
+    // Keep the grant, but don't wake the relay or capture service for an idle panel.
+    this.#waiting=!this.watching()
+    if(this.#waiting)return
     try{
       const start=performance.now()
       const res=await this.#shared('frame',{...this.#binding,maxEdge:960,keyboard:false})
@@ -176,6 +184,7 @@ export class Receiver{
     this.#controller.abort()
     this.#controller=new AbortController()
     clearTimeout(this.#age);clearTimeout(this.#timer)
+    this.#waiting=false
     this.#binding=null
     if(binding&&row)this.#shared('leave',binding).catch(()=>{})
     if(forget)this.#row=null
