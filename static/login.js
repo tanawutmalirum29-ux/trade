@@ -16,7 +16,8 @@ el('show').onclick=()=>visibility(field.type==='password')
 el('help').onclick=()=>{
   el('tips').hidden=!el('tips').hidden
   el('help').setAttribute('aria-expanded',String(!el('tips').hidden))
-  if(!el('tips').hidden)el('tips').scrollIntoView({block:'nearest'})
+  el('help').textContent=el('tips').hidden?'ลืมรหัสผ่าน?':'กลับไปเข้าสู่ระบบ'
+  if(el('tips').hidden)field.focus({preventScroll:true})
 }
 function countdown(){
   const seconds=Math.ceil((waitUntil-Date.now())/1000)

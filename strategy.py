@@ -56,6 +56,10 @@ def features(bars):
     return out
 
 
+def entry_checks(score, fast, slow, rsi):
+    return dict(score=score >= BUY, trend=fast > slow, rsi=50 <= rsi <= 75)
+
+
 def signal(fs, i):
     """k-NN on preceding, fully labeled examples, plus trend confirmation."""
     f = fs[i]
@@ -66,10 +70,11 @@ def signal(fs, i):
     trend = (1 if f.fast > f.slow else -1 if f.fast < f.slow else 0)
     momentum = max(-1, min(1, (f.rsi-50)/20))
     score = round(50 + 0.60 * (100 * wins / len(neighbors) - 50) + 12 * trend + 8 * momentum)
-    enter = score >= BUY and trend > 0 and 50 <= f.rsi <= 75
+    checks = entry_checks(score, f.fast, f.slow, f.rsi)
+    enter = all(checks.values())
     side = 'buy' if enter else 'sell' if score <= SELL else 'wait'
     return dict(score=score, side=side, fast=f.fast, slow=f.slow, rsi=f.rsi,
-                volume=f.relative, wins=wins, count=len(neighbors))
+                volume=f.relative, wins=wins, count=len(neighbors), checks=checks)
 
 
 def position(pair, frame, ask, now, cfg, source):
@@ -102,7 +107,7 @@ def close_reason(p, bid, now, side):
 
 
 def initial():
-    return dict(cash=START, pos=None, trades=[], logs=[], bot=None, lastExit=0,
+    return dict(cash=START, pos=None, trades=[], logs=[], bot=None, lastExit=0, paused=None,
                 config=dict(amount=100., tp=.8, sl=.4, limit=50.))
 
 
@@ -116,7 +121,9 @@ def close(a, bid, now, reason):
     a['cash'] += trade['pnl'] + trade['cost']
     a['pos'] = None
     a['lastExit'] = now
-    log_event(a, f"ขาย {trade['pair']}/USDT · {trade['pnl']:+.3f} USDT", now)
+    why = dict(stop='ตัดขาดทุน', target='ทำกำไร', timeout='ครบเวลา', manual='ปิดเอง',
+               signal='สัญญาณขาย', limit='ขาดทุนรายวัน', end='จบทดสอบ')
+    log_event(a, f"ขาย {trade['pair']}/USDT · {why[reason]} · {trade['pnl']:+.3f} USDT", now)
 
 
 def daily(a, now):
@@ -155,6 +162,7 @@ def tick(a, quotes, get_signal, now):
             close(a, q['bid'], now, reason)
             if bot and (reason=='limit' or daily(a,now) <= -a['config']['limit']):
                 a['bot'] = None
+                a['paused'] = 'ถึงขีดจำกัดขาดทุนรายวัน'
                 log_event(a, 'หยุดบอทเพราะถึงขีดจำกัดขาดทุนรายวัน', now)
         return
     if not bot:
@@ -169,7 +177,7 @@ def tick(a, quotes, get_signal, now):
     s = get_signal(pair, frame)
     if not s or q['time'] < s['asof']:
         return
-    bot['evaluated'] = candle
+    bot.update(evaluated=candle, checkedAt=now, decision=s.copy())
     log_event(a, f"{pair} · {frame} · คะแนน {s['score']}/100 · " +
               ('พบสัญญาณซื้อ' if s['side']=='buy' else 'รอจังหวะ'), now)
     if s['side']=='buy':
@@ -177,7 +185,32 @@ def tick(a, quotes, get_signal, now):
             enter(a, pair, frame, q, now, 'bot')
         except ValueError as e:
             a['bot'] = None
+            a['paused'] = str(e)
             log_event(a, f'พักบอท · {e}', now)
+
+
+def activity(a, quotes, get_signal, now):
+    """Report the actual monitored position or bot, independently of the visible chart."""
+    p, bot = a['pos'], a['bot']
+    focus = p or bot
+    if not focus:
+        return dict(phase='paused' if a.get('paused') else 'off', reason=a.get('paused'))
+    pair, frame = focus['pair'], focus['frame']
+    q = quotes.get(pair)
+    step = FRAMES[frame]
+    candle = int(now//step)
+    state = dict(pair=pair, frame=frame, period=step, quoteAt=q and q['time'],
+                 nextAt=(candle+1)*step if bot and not p else None)
+    if not fresh(q,now):
+        return dict(**state,phase='stale')
+    if p:
+        return dict(**state, phase='holding', expires=p['expires'], bid=q['bid'],
+                    signal=get_signal(pair,frame) if p['source']=='bot' else None)
+    if int(a['lastExit']//step) >= candle:
+        return dict(**state,phase='cooldown')
+    if bot['evaluated']==candle:
+        return dict(**state,phase='waiting',signal=bot.get('decision'),checkedAt=bot.get('checkedAt'))
+    return dict(**state,phase='checking')
 
 
 def backtest(pair, frame, bars, cfg):

@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0a0e15">
   <title>PulseTrade — เทรดจำลอง</title>
   <link rel="icon" href="/logo.svg">
@@ -19,6 +19,7 @@
       <a href="#news" data-page="news"><i data-icon="Newspaper"></i>ข่าวตลาด</a>
     </nav>
     <div class="rightTools">
+      <button id="botPill" data-click="monitor" hidden aria-label="ดูการทำงานของบอท"></button>
       <div id="feed" class="feed"><b class="dot"></b><span>กำลังเชื่อมต่อ</span></div>
       <button class="wallet" data-click="wallet"><i data-icon="Wallet"></i><span id="balance">—</span><small>USDT</small><span class="tag">จำลอง</span></button>
       <button class="iconBtn" aria-label="การตั้งค่า" title="การตั้งค่า" data-click="settings"><i data-icon="Settings"></i></button>
@@ -26,7 +27,6 @@
     </div>
   </div></header>
   <main class="shell">
-    <div id="warning" hidden></div>
     <section id="trade">
       <div id="markets" aria-label="ตลาด Spot"></div>
       <div class="workspace">
@@ -57,6 +57,7 @@
             </div>
             <div id="plot">
               <canvas id="chart" role="img" aria-label="กราฟราคาและปริมาณการซื้อขาย"></canvas>
+              <div id="warning" role="status" hidden></div>
               <div id="plotLegend"></div>
               <div id="emptyChart">กำลังโหลดข้อมูลตลาด…</div>
               <div class="zoom"><button data-click="out" aria-label="ย่อ"><i data-icon="Minus"></i></button><button data-click="in" aria-label="ขยาย"><i data-icon="Plus"></i></button></div>
@@ -65,8 +66,8 @@
           <section class="card orders">
             <div class="bar">
               <div id="tabs">
-                <button data-tab="open" class="active">สถานะที่เปิด <b id="count">0</b></button>
-                <button data-tab="history">ประวัติการเทรด</button>
+                <button data-tab="open" class="active">สถานะ<span class="wideText">ที่เปิด</span> <b id="count">0</b></button>
+                <button data-tab="history">ประวัติ<span class="wideText">การเทรด</span></button>
                 <button data-tab="log">บันทึกบอท</button>
               </div>
               <button id="manual" class="outline" data-click="buy"><i data-icon="Plus"></i>ซื้อจำลอง</button>
@@ -81,29 +82,35 @@
               <button class="iconBtn info" data-click="analysis" aria-label="ข้อมูลคะแนน"><i data-icon="Info"></i></button>
               <span class="badge" id="frameLabel">5m</span>
             </div>
-            <div class="gauge">
+            <div class="gaugeArea"><div class="gauge">
               <div id="dial"></div>
               <div class="readout"><strong id="score">—</strong><small>/ 100</small></div>
               <div class="verdict" id="verdict">วิเคราะห์</div>
               <span class="sellLabel">ขาย</span><span class="buyLabel">ซื้อ</span>
-            </div>
+            </div></div>
             <div class="levels">
-              <div><i data-icon="Crosshair"></i>จุดเข้าอ้างอิง<strong id="entry">—</strong></div>
-              <div><i data-icon="Target"></i>ทำกำไร (TP)<small id="tpPct"></small><strong id="tp">—</strong></div>
-              <div><i data-icon="Shield"></i>ตัดขาดทุน (SL)<small id="slPct"></small><strong id="sl">—</strong></div>
+              <div><i data-icon="Crosshair"></i><span>จุดเข้า<span class="wideText">อ้างอิง</span></span><strong id="entry">—</strong></div>
+              <div><i data-icon="Target"></i><span>ทำกำไร<span class="wideText"> (TP)</span></span><small id="tpPct"></small><strong id="tp">—</strong></div>
+              <div><i data-icon="Shield"></i><span>ตัดขาดทุน<span class="wideText"> (SL)</span></span><small id="slPct"></small><strong id="sl">—</strong></div>
             </div>
-            <button class="analysisLink" data-click="analysis">ดูรายละเอียดการวิเคราะห์<i data-icon="ArrowRight"></i></button>
+            <button class="analysisLink" data-click="analysis" aria-label="ดูรายละเอียดการวิเคราะห์"><span>ดูรายละเอียดการวิเคราะห์</span><i data-icon="ArrowRight"></i></button>
           </section>
           <section class="card bot">
             <div class="cardHead">
-              <h2><i data-icon="Bot"></i>เทรดอัตโนมัติ</h2>
+              <h2><i data-icon="Bot"></i>บอทเทรด</h2>
               <span id="botState" class="status"><b class="dot"></b>ปิดอยู่</span>
+              <button id="botPair" data-click="follow" aria-label="ดูกราฟคู่ที่บอทติดตาม">—</button>
               <button class="iconBtn" title="ตั้งค่าบอท" aria-label="ตั้งค่าบอท" data-click="settings"><i data-icon="Settings2"></i></button>
             </div>
+            <button id="activity" data-click="monitor" aria-label="ดูสถานะและเงื่อนไขของบอท">
+              <span class="activityTop"><span id="activityIcon"></span><strong id="activityTitle" aria-live="polite">กำลังเชื่อมต่อ</strong>
+              <span class="countdown"><span id="activityHint"></span><span id="activityTime"></span></span><i data-icon="ChevronRight"></i></span>
+              <span id="activityReason">รอข้อมูลตลาด</span>
+              <span class="progressTrack" hidden><span id="botProgress"></span></span>
+            </button>
             <div class="botDetails">
-              <div>คู่เทรด / เวลา<strong id="botPair">—</strong></div>
-              <div>เงินต่อออเดอร์<strong id="amount">—</strong></div>
-              <div>ขาดทุนสูงสุดต่อวัน<strong id="limit">—</strong></div>
+              <div><span>เงินต่อออเดอร์</span><strong id="amount">—</strong></div>
+              <div><span>ขาดทุนสูงสุดต่อวัน</span><strong id="limit">—</strong></div>
             </div>
             <button class="primary" id="auto" data-click="auto" disabled>เปิดบอทเทรด</button>
           </section>
@@ -126,6 +133,7 @@
         <button class="subtle" data-click="news"><i data-icon="RefreshCw"></i>โหลดใหม่</button></div>
       <div id="filters"></div>
       <div id="headlines"></div>
+      <div id="newsPages" class="pager"></div>
     </section>
     <footer><span><i data-icon="Radio"></i> Binance Spot &nbsp;·&nbsp; <span id="clock">—</span> (UTC+7)</span><span>การซื้อขายทั้งหมดใช้เงินจำลองเท่านั้น</span></footer>
   </main>

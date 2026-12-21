@@ -15,7 +15,7 @@ from access import COOKIE, PUBLIC, SIGN_IN, Credentials, Sessions
 from portable import Settings, Snapshot, snapshot
 from markets import Market
 from strategy import (PAIRS, FRAMES, FEE, SLIP, MAX_AGE, BUY, SELL, START, initial, tick, enter,
-                      close, settled, daily, fresh, log_event, backtest, position)
+                      close, settled, daily, fresh, log_event, backtest, position, activity, day)
 
 ROOT = Path(__file__).resolve().parent
 FILE = Path(os.getenv('PULSE_FILE', ROOT/'state'/'paper.json'))
@@ -139,6 +139,8 @@ def portfolio(now):
     q = market.quotes.get(p['pair']) if p else None
     pnl = settled(p,q['bid'],now,'')['pnl'] if q else 0
     return dict(**{k:a[k] for k in ('cash','pos','config','logs','bot')},
+                activity=activity(a,market.quotes,market.analysis,now),
+                closedToday=sum(day(t['closed'])==day(now) for t in a['trades']),
                 trades=a['trades'][:200], total=len(a['trades']), unrealized=pnl,
                 equity=a['cash'] + (p['cost']+pnl if p else 0), today=daily(a,now)+pnl)
 
@@ -202,6 +204,7 @@ async def action(order: Order):
     try:
         if op=='stop':
             a['bot']=None
+            a['paused']=None
             log_event(a,'ปิดบอท · หยุดเปิดสถานะใหม่',now)
         elif op=='sell':
             p = a['pos']
@@ -218,6 +221,7 @@ async def action(order: Order):
             if not order.config:
                 raise ValueError('โปรดตรวจสอบการตั้งค่า')
             a['config']=order.config.model_dump()
+            a['paused']=None
             log_event(a,'บันทึกการจัดการความเสี่ยงแล้ว',now)
         else:
             if not order.config or a['config']!=order.config.model_dump():
@@ -229,6 +233,7 @@ async def action(order: Order):
                     raise ValueError('รอราคาและสัญญาณล่าสุดก่อนเปิดบอท')
                 if daily(a,now)<=-a['config']['limit'] or a['cash']<a['config']['amount']:
                     raise ValueError('ถึงขีดจำกัดขาดทุนหรือยอดคงเหลือไม่พอ')
+                a['paused']=None
                 a['bot']=dict(pair=pair,frame=frame,evaluated=-1,started=now)
                 log_event(a,f'เปิดบอท {pair}/USDT · {frame}',now)
         save()

@@ -2,7 +2,8 @@
 @font-face{font-family:Thai;src:url(/fonts/thai.woff2);font-weight:100 900;font-display:swap}
 :root{color-scheme:dark;--teal:#36e1d1;--muted:#9caec2;--text:#f2f7ff}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;isolation:isolate;color:var(--text);background:radial-gradient(ellipse at 29% 48%,#0c2b36 0%,#0a1824 28%,transparent 55%),linear-gradient(111deg,#080f19,#0b111d 66%,#080c14);font:15px/1.6 Inter,Thai,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{height:100%;width:100%;overflow:hidden;overscroll-behavior:none;touch-action:pan-x pinch-zoom}
+body{margin:0;position:fixed;inset:0;height:100vh;height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;flex-direction:column;isolation:isolate;color:var(--text);background:radial-gradient(ellipse at 29% 48%,#0c2b36 0%,#0a1824 28%,transparent 55%),linear-gradient(111deg,#080f19,#0b111d 66%,#080c14);font:15px/1.6 Inter,Thai,sans-serif;-webkit-font-smoothing:antialiased}
 body:before{content:"";position:fixed;z-index:-1;inset:0;pointer-events:none;background:linear-gradient(#62ebee0d 1px,transparent 1px),linear-gradient(90deg,#62ebee0d 1px,transparent 1px);background-size:52px 52px;mask-image:radial-gradient(ellipse 53% 60% at 30% 50%,#000 30%,transparent 95%)}
 button,input{font:inherit;color:inherit;appearance:none;-webkit-appearance:none}
 button{border:none;background:transparent;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;transition:background .2s,color .2s,box-shadow .2s}
@@ -91,4 +92,51 @@ footer span:first-child{font-weight:600;letter-spacing:-.2px}
   .art img{top:45%}
   .labels{margin-top:28px}
   h1{font-size:30px}
+}
+
+/* Keep the form and password help in the same viewport. */
+section:has(#tips:not([hidden])) form>:not(.labels),section:has(#tips:not([hidden])) label{display:none}
+section:has(#tips:not([hidden])) .labels{justify-content:flex-end;margin-block:10px 0}
+#tips{margin-top:8px;padding-top:10px}
+main,section{min-height:0}
+.art{max-height:53dvh}
+.art img{max-height:132%;object-fit:contain}
+@media(max-height:800px){
+  header{height:clamp(54px,10dvh,80px)}
+  main{padding-block:6px}
+  .art{max-height:44dvh}
+  section{padding:24px}
+  .emblem{height:43px;width:43px;margin-bottom:14px}
+  .labels{margin-top:16px}
+  footer{padding-block:10px}
+}
+@media(max-height:780px) and (max-width:805px), (max-height:856px) and (orientation:portrait){
+  .art{height:clamp(94px,calc(100dvh - 566px),219px)}
+  section{flex:none;padding:20px}
+  .labels{margin-top:14px}
+  .remember{margin-block:12px}
+  main{padding-block:4px}
+}
+@media(max-height:540px){
+  header{height:44px}
+  .wordmark{font-size:18px}.wordmark img{width:26px}
+  .mode{font-size:11px;padding:2px 9px}
+  h1{font-size:23px}
+  .intro,footer{display:none}
+  .labels,.remember{margin:6px 0}
+  .field,#enter{height:42px}
+  #message{font-size:12px;margin-top:4px}
+  section{padding:15px 21px;border-radius:16px}
+}
+@media(max-height:375px){
+  header{height:34px}
+  h1{display:none}
+  .labels{margin-top:0}
+  main{padding:0}
+  section{padding:11px 15px}
+  #tips{font-size:12px}
+}
+@media(max-height:300px){
+  header{display:none}
+  .field,#enter{height:36px}
 }

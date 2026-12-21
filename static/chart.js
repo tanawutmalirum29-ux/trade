@@ -3,6 +3,7 @@ const up='#22cfab',down='#f65975', muted='#8696ac', gold='#f9b74c', purple='#ab8
 const canvas=$('chart'),ctx=canvas.getContext('2d')
 export const chart={style:'candles',fast:true,slow:true,vol:true,bars:[],pair:'BTC',frame:'5m',price:null}
 let size=10, shift=0, mouse=null, drag=null, currentN=0, pending=false
+let indicators={}, legend=''
 function ema(bars,n){
   let e=bars[0][4]
   return bars.map(b=>e+=(b[4]-e)*2/(n+1))
@@ -25,18 +26,22 @@ function nice(v){
 }
 function draw(){
   pending=false
-  if(!canvas.clientWidth || !canvas.clientHeight) return
   const w=canvas.clientWidth,h=canvas.clientHeight, r=window.devicePixelRatio||1
-  canvas.width=w*r;canvas.height=h*r
-  ctx.scale(r,r)
+  if(w<100 || h<60)return
+  const width=Math.round(w*r),height=Math.round(h*r)
+  if(canvas.width!==width)canvas.width=width
+  if(canvas.height!==height)canvas.height=height
+  ctx.setTransform(r,0,0,r,0,0)
+  ctx.clearRect(0,0,w,h)
+  ctx.setLineDash([])
   const small=w<540
   const bars=chart.bars, n=bars.length
   $('emptyChart').hidden=!!n
-  if(!n){$('plotLegend').innerHTML='';return}
+  if(!n){$('plotLegend').innerHTML=legend='';return}
   const places=digits(chart.pair)
   const axis=small?65:80, right=w-axis, left=7, bottom=h-27
   ctx.font=(small?'10':'11')+'px Inter, sans-serif'
-  const startY=small?39:31, vHeight=chart.vol?Math.round((bottom-startY)*.18):0
+  const startY=h<190?20:small?39:31, vHeight=chart.vol?Math.round((bottom-startY)*.18):0
   const endY=bottom-vHeight-6
   const gutter=Math.min(58,Math.floor(right*.075))
   const count=currentN=Math.max(6,Math.floor((right-left-gutter)/size))
@@ -45,7 +50,11 @@ function draw(){
   const last=n-shift,first=Math.max(0,last-count)
   const x=i=>left+(i-first+.5)*dx
   const visible=bars.slice(first,last)
-  const a=ema(bars,9), b=ema(bars,21)
+  // Reuse indicators while panning and moving the crosshair between price ticks.
+  if(indicators.bars!==bars||indicators.close!==bars[n-1][4]){
+    indicators={bars,close:bars[n-1][4],a:ema(bars,9),b:ema(bars,21),prices:bars.map(row=>row[4])}
+  }
+  const {a,b}=indicators
   let max=Math.max(...visible.map(row=>row[2])), min=Math.min(...visible.map(row=>row[3]))
   for(const values of [chart.fast&&a,chart.slow&&b]){
     if(!values)continue
@@ -55,7 +64,7 @@ function draw(){
   max+=pad;min-=pad
   const dy=(endY-startY)/(max-min)
   const y=p=>startY+(max-p)*dy
-  const yStep=nice((max-min)/Math.max(4,Math.round((endY-startY)/44)))
+  const yStep=nice((max-min)/Math.max(2,Math.round((endY-startY)/44)))
   ctx.setLineDash([3,4])
   for(let p=Math.ceil(min/yStep)*yStep;p<=max;p+=yStep){
     const cy=Math.round(y(p))+.5
@@ -100,7 +109,7 @@ function draw(){
       ctx.fillStyle=grad;ctx.fill()
     }
   }
-  if(chart.style==='area')path(bars.map(row=>row[4]),'#33ded1',true)
+  if(chart.style==='area')path(indicators.prices,'#33ded1',true)
   if(chart.fast)path(a,gold)
   if(chart.slow)path(b,purple)
   const p=bars[n-1][4],mark=p>=bars[n-1][1]?up:down
@@ -119,10 +128,11 @@ function draw(){
     if(cy<=endY)tag(fmt(max-(cy-startY)/dy,places),right,cy,axis,'#354555','#fff')
     tag(time(bars[idx][0],'full'),Math.max(0,cx-42),h-12,84,'#354555','#fff')
     const [,o,hi,lo,c]=bars[idx]
-    detail='<span class="ohlc">'+[o,hi,lo,c].map((v,i)=>`<span>${'OHLC'[i]}<b style="color:${o>c?down:up}">${fmt(v,places)}</b></span>`).join('')+'</span>'
+    if(h>=190)detail='<span class="ohlc">'+[o,hi,lo,c].map((v,i)=>`<span>${'OHLC'[i]}<b style="color:${o>c?down:up}">${fmt(v,places)}</b></span>`).join('')+'</span>'
   }
-  $('plotLegend').innerHTML=(chart.fast?`<span style="color:${gold}">EMA 9<b>${fmt(a[idx],places)}</b></span>`:'')+
+  const nextLegend=(chart.fast?`<span style="color:${gold}">EMA 9<b>${fmt(a[idx],places)}</b></span>`:'')+
     (chart.slow?`<span style="color:${purple}">EMA 21<b>${fmt(b[idx],places)}</b></span>`:'')+detail
+  if(nextLegend!==legend)$('plotLegend').innerHTML=legend=nextLegend
 }
 export function redraw(){if(!pending){pending=true;requestAnimationFrame(draw)}}
 export function reset(){size=canvas.clientWidth<540?7:10;shift=0;mouse=null;redraw()}
@@ -140,7 +150,7 @@ canvas.onpointermove=e=>{
   mouse={x:e.offsetX,y:e.offsetY}
   redraw()
 }
-canvas.onpointerup=canvas.onpointercancel=()=>{drag=null}
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>{drag=null}
 canvas.onpointerleave=()=>{mouse=null;redraw()}
 new ResizeObserver(redraw).observe(canvas)
 document.fonts.ready.then(redraw)

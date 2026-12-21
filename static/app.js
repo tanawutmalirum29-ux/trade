@@ -1,3 +1,4 @@
+import {describe,monitorDetail} from './monitor.js'
 import {$,coin,color,dial,digits,fmt,frames,icon,label,signed,spark,time,tokens} from './visual.js'
 import {chart,redraw,reset,zoom} from './chart.js'
 
@@ -6,6 +7,8 @@ let pair='BTC',frame='5m',page='trade',tab='open',rev=0,server=null,offset=0,
     stateTask=0, pollTimer, toastTimer, filter='ทุกข่าว', stories=[], newsDelayed=false, newsTimer,
     confirmData=null,backResult=null, busy=false, offline=false
 const modal=$('modal')
+let focusView=null, testPage=0, newsPage=0, ledgerPage=0, ledgerRows=1, newsRows=4
+const compactLedger=()=>getComputedStyle($('ledger')).display==='none'
 const reason={target:'ทำกำไร',stop:'ตัดขาดทุน',manual:'ปิดเอง',limit:'ขาดทุนรายวัน',signal:'สัญญาณขาย',timeout:'ครบ 5 แท่ง',end:'จบการทดสอบ'}
 const sides={wait:['รอจังหวะ','neutral'],buy:['สัญญาณซื้อ','up'],sell:['สัญญาณขาย','down']}
 const val=(v,p=pair)=>fmt(v,digits(p))
@@ -69,7 +72,7 @@ function navigate(){
   }
   if(page==='test'){renderTest();render()}
   if(page==='trade')redraw()
-  window.scrollTo(0,0)
+  if(page==='news')renderNews()
 }
 function menus(){
   html('chosen',`${coin(pair)}<span><b>${pair}/USDT ${icon('ChevronDown')}</b><small>${tokens[pair]} <em>·</em> Spot</small></span>`)
@@ -117,13 +120,10 @@ function render(){
   text('tpPct','+'+pct(c.tp));text('slPct','−'+pct(c.sl))
   text('balance',fmt(a.equity))
   text('amount',amount(c.amount));text('limit',amount(c.limit))
-  html('botPair',(bot?.pair||pair)+'/USDT &nbsp;·&nbsp; '+label(bot?.frame||frame))
-  $('botState').classList.toggle('live',!!bot)
-  html('botState','<b class="dot"></b>'+(bot?(fresh(bot.pair)?'ทำงานอยู่':'รอราคา'):'ปิดอยู่'))
-  html('auto',bot?icon('Square')+'ปิดบอทเทรด':icon('Play')+'เปิดบอทเทรด')
+
+  html('auto',bot?icon('Square')+'ปิดบอทเทรด':a.pos?icon('Inbox')+'ดูสถานะที่เปิดอยู่':icon('Play')+'เปิดบอทเทรด')
   $('auto').classList.toggle('danger',!!bot)
   $('auto').disabled=busy||(!bot&&!a.pos&&(!fresh(pair)||!s))
-  if(!bot&&a.pos)html('auto',icon('Inbox')+'ดูสถานะที่เปิดอยู่')
   $('auto').title=!bot&&a.pos?'ปิดสถานะเดิมเพื่อเริ่มบอท':''
   $('manual').disabled=busy||!!bot||!!a.pos||!fresh(pair)
   $('manual').title=bot||a.pos?'ปิดบอทและสถานะเดิมเพื่อซื้อเอง':''
@@ -146,12 +146,62 @@ function connection(){
   const delayed=stale||riskDelay||(!live&&performance.now()>14000)
   const noBars=live&&server&&!server.signal&&chart.bars.length&&now()-chart.bars.at(-1)[0]>(chart.bars.at(-1)[0]-chart.bars.at(-2)[0])+12
   $('warning').hidden=!(delayed||noBars)
-  if(noBars)text('warning','แท่งราคาล่าช้า · กำลังรอกราฟและสัญญาณรอบใหม่')
-  if(delayed)text('warning',`ข้อมูล ${riskDelay?risk.pair:pair}/USDT ล่าช้า · หยุดประมวลผลคำสั่งของคู่นี้ชั่วคราวจนกว่าจะมีราคาใหม่`)
+  if(noBars)text('warning','แท่งราคาล่าช้า · กำลังรอสัญญาณรอบใหม่')
+  if(delayed)text('warning',offline?'ขาดการเชื่อมต่อ · ยังยืนยันสถานะไม่ได้':
+    `ราคา ${riskDelay?risk.pair:pair} ล่าช้า · พักคำสั่งของคู่นี้ชั่วคราว`)
+  if(server)showActivity()
   if(!live){
     if(!server?.account.bot&&!server?.account.pos)$('auto').disabled=true
     $('manual').disabled=true
   }
+}
+function showActivity(){
+  const v=focusView=describe(server,pair,frame,now(),offline)
+  const active=v.mode==='holding'||v.style==='live'
+  const state=$('botState'), activity=$('activity')
+  state.className='status '+v.style
+  html('botState','<b class="dot"></b>'+v.badge)
+  text('botPair',v.symbol+' · '+label(v.interval))
+  $('botPair').classList.toggle('different',v.symbol!==pair||v.interval!==frame)
+  activity.dataset.mode=v.mode
+  activity.classList.toggle('active',active)
+  activity.classList.toggle('attention',v.style==='neutral')
+  text('activityTitle',v.title)
+  const hint=v.end?(v.mode==='holding'?'ครบเวลาถือใน':'ตรวจแท่งถัดไปใน'):''
+  text('activityTime',v.counter)
+  text('activityHint',v.end?(v.mode==='holding'?'เหลือ':'ตรวจใน'):'')
+  $('activityTime').title=hint
+  activity.setAttribute('aria-label',[v.title,v.reason,hint,v.counter,'ดูรายละเอียด'].filter(Boolean).join(' · '))
+  text('activityReason',v.reason)
+  html('activityIcon',icon(v.icon))
+  $('botProgress').parentNode.hidden=!v.end
+  $('botProgress').style.transform='scaleX('+v.progress+')'
+  $('botPill').hidden=!v.bound&&v.mode!=='paused'
+  html('botPill',icon('Bot')+'<span>'+v.symbol+' · '+v.title+'</span>')
+  $('botPill').classList.toggle('neutral',v.style==='neutral')
+  if(modal.open&&$('watchDetail'))updateMonitor(v)
+}
+function updateMonitor(v){
+  // A ticking clock should not replace the rest of the open details panel.
+  html('watchDetail',monitorDetail(v,server))
+  if($('detailCountdown'))text('detailCountdown',v.counter)
+}
+function monitor(){
+  if(!server)return
+  showActivity()
+  show('การทำงานของบอท','<div id="watchDetail"></div><button data-click="follow" class="subtle follow">'+icon('ChartCandlestick')+'ดูกราฟคู่เทรด</button>')
+  updateMonitor(focusView)
+}
+function follow(){
+  if(!server)return
+  modal.close()
+  choose(focusView.symbol,focusView.interval)
+  if(page!=='trade')location.hash='trade'
+}
+function pager(domain,at,pages){
+  if(pages<=1)return ''
+  const nav=(delta,name,glyph)=>`<button data-list="${domain}" data-step="${delta}" aria-label="${name}" ${at+delta<0||at+delta>=pages?'disabled':''}>${icon(glyph)}</button>`
+  return nav(-1,'ก่อนหน้า','ChevronLeft')+'<span>'+(at+1)+' / '+pages+'</span>'+nav(1,'ถัดไป','ChevronRight')
 }
 async function poll(){
   clearTimeout(pollTimer)
@@ -168,26 +218,75 @@ async function poll(){
     if(id===stateTask)pollTimer=setTimeout(poll,!rev||!fresh(pair)||!server?.signal?1000:3000)
   }
 }
-function tradeTable(list){
-  if(!list.length)return empty('ยังไม่มีประวัติการเทรด','History')
-  return `<div class="scroll"><table><thead><tr><th>คู่เทรด</th><th>เวลาปิด</th><th>ราคาเข้า</th><th>ราคาออก</th><th>สาเหตุ</th><th>กำไรสุทธิ (USDT)</th></tr></thead><tbody>${list.map(t=>
-    `<tr><td>${t.pair}/USDT<small>${t.source==='bot'?'บอท':'ซื้อเอง'} · ${t.frame}</small></td><td>${time(t.closed,'full')}</td><td>${val(t.entry,t.pair)}</td><td>${val(t.exit,t.pair)}</td><td>${reason[t.reason]}</td><td class="${color(t.pnl)}">${signed(t.pnl,3)}</td></tr>`).join('')}</tbody></table></div>`
-}
 function ledger(){
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab))
   if(!server)return
   const a=server.account,p=a.pos
-  if(tab==='history')html('ledger',tradeTable(a.trades))
-  if(tab==='log')html('ledger',!a.logs.length?empty('ยังไม่มีบันทึกการทำงาน','ScrollText'):`<div class="scroll">${a.logs.map(l=>`<div class="log"><span>${time(l.time,'full')}</span> ${esc(l.text)}</div>`).join('')}</div>`)
   if(tab==='open'){
-    if(!p)return html('ledger',empty(a.bot?'บอทกำลังรอจังหวะซื้อ '+a.bot.pair+'/USDT':'ยังไม่มีสถานะที่เปิดอยู่',a.bot?'Bot':'Inbox'))
-    html('ledger',`<div class="order">
-      <div><small>${p.source==='bot'?'บอท · '+label(p.frame):'ซื้อเอง'} · ${time(p.opened)}</small><strong>${p.pair}/USDT</strong></div>
-      <div><small>ราคาเข้า</small><strong>${val(p.entry,p.pair)}</strong></div>
-      <div><small>TP / SL</small><strong><span class="up">${val(p.tp,p.pair)}</span> / <span class="down">${val(p.sl,p.pair)}</span></strong></div>
-      <div><small>กำไรสุทธิ (USDT)</small><strong class="${color(a.unrealized)}">${signed(a.unrealized,3)}</strong></div>
+    const metric=(k,v,cls='')=>`<div><small>${k}</small><strong class="${cls}">${v}</strong></div>`
+    if(!p)html('ledger',`<div class="overview">
+      <div class="noPosition">${icon('Inbox')}<span>ยังไม่มีสถานะเปิด</span></div>
+      ${metric('เงินพร้อมใช้',fmt(a.cash)+' <em>USDT</em>')}
+      ${metric('ปิดวันนี้',a.closedToday+' ครั้ง')}
+      ${metric('กำไรวันนี้',signed(a.today,3)+' <em>USDT</em>',color(a.today))}
+      </div>`)
+    else html('ledger',`<div class="order">
+      ${metric((p.source==='bot'?'บอท':'ซื้อเอง')+' · '+time(p.opened),p.pair+'/USDT')}
+      ${metric('ราคาเข้า',val(p.entry,p.pair))}
+      ${metric('TP / SL','<span class="up">'+val(p.tp,p.pair)+'</span> / <span class="down">'+val(p.sl,p.pair)+'</span>')}
+      ${metric('สุทธิ (USDT)',signed(a.unrealized,3),color(a.unrealized))}
       <button class="outline" data-click="sell" ${fresh(p.pair)?'':'disabled'}>ปิดสถานะ</button></div>`)
+  }else{
+    const isLog=tab==='log'
+    const rows=isLog?a.logs:a.trades
+    const pages=Math.ceil(rows.length/ledgerRows)
+    ledgerPage=Math.max(0,Math.min(pages-1,ledgerPage))
+    const items=rows.slice(ledgerRows*ledgerPage,ledgerRows*(ledgerPage+1))
+    const lines=items.map((x,i)=>`<button class="record" data-record="${i+ledgerPage*ledgerRows}"><time>${time(isLog?x.time:x.closed,'full')}</time>${
+      isLog?'<span>'+esc(x.text)+'</span>':
+      '<strong>'+x.pair+'/USDT</strong><span class="wideText">'+val(x.entry,x.pair)+' → '+val(x.exit,x.pair)+'</span><span>'+reason[x.reason]+'</span><b class="'+color(x.pnl)+'">'+signed(x.pnl,3)+'</b>'
+    }</button>`).join('')
+    html('ledger',items.length?`<div class="records"><div class="rows">${lines}</div><div class="pager">${pager('ledger',ledgerPage,pages)}</div></div>`:
+      empty(isLog?'ยังไม่มีบันทึกการทำงาน':'ยังไม่มีประวัติการเทรด',isLog?'ScrollText':'History'))
   }
+  if(modal.open&&$('liftedLedger'))html('liftedLedger',$('ledger').innerHTML)
+}
+function selectTab(next){
+  ledgerPage=0;tab=next;ledger()
+  if(compactLedger()){
+    show(({open:'สถานะที่เปิด',history:'ประวัติการเทรด',log:'บันทึกบอท'})[next],'<div id="liftedLedger">'+$('ledger').innerHTML+'</div>')
+  }
+}
+function record(index){
+  const a=server.account
+  if(tab==='log'){
+    const l=a.logs[index]
+    if(l)show('บันทึกบอท',row('เวลา',time(l.time,'full'))+'<p>'+esc(l.text)+'</p>')
+  }else{
+    const t=a.trades[index]
+    if(t)show(t.pair+'/USDT · '+reason[t.reason],tradeDetails(t))
+  }
+}
+function tradeDetails(t){
+  return row('เปิดเมื่อ',time(t.opened,'full'))+row('ปิดเมื่อ',time(t.closed,'full'))+
+      row('ราคาเข้า',val(t.entry,t.pair))+row('ราคาออก',val(t.exit,t.pair))+row('ค่าธรรมเนียม',fmt(t.fees,3)+' USDT')+
+      row('กำไรสุทธิ',signed(t.pnl,3)+' USDT',color(t.pnl))
+}
+function testTrades(at=0){
+  if(!backResult?.trades.length)return
+  const list=backResult.trades
+  testPage=Math.max(0,Math.min(at,list.length-1))
+  const t=list[testPage]
+  show('รายการทดสอบย้อนหลัง',
+    '<div class="notice">'+coin(t.pair)+t.pair+'/USDT · '+label(t.frame)+' · '+reason[t.reason]+'</div>'+
+    tradeDetails(t)+'<div class="pager">'+pager('test',testPage,list.length)+'</div>')
+}
+function method(){
+  if(!backResult)return
+  show('วิธีทดสอบย้อนหลัง','<p>'+methodText(backResult)+'</p>')
+}
+function methodText(r){
+  return `ทดสอบทีละแท่งโดยใช้เฉพาะข้อมูลก่อนหน้า เข้าแท่งถัดไปด้วยเงิน ${amount(r.config.amount)} ต่อครั้ง ค่าธรรมเนียม 0.10% ความคลาดเคลื่อนราคา 0.02% และครึ่งสเปรด 0.01% ต่อฝั่ง ถ้าแตะ TP และ SL ในแท่งเดียวกันจะนับ SL ก่อน ผลย้อนหลังไม่รับประกันผลในอนาคต`
 }
 function show(title,content){
   text('modalTitle',title)
@@ -197,19 +296,19 @@ function show(title,content){
 }
 function wallet(){
   const a=server.account
-  show('พอร์ตเงินจำลอง',`<div class="balance"><small>มูลค่าพอร์ตโดยประมาณ</small><h1>${amount(a.equity)}</h1></div>
+  show('พอร์ตเงินจำลอง',`<div class="pane"><div class="balance"><small>มูลค่าพอร์ตโดยประมาณ</small><h1>${amount(a.equity)}</h1></div>
     ${row('เงินเริ่มต้น',amount(server.initial))}${row('เงินพร้อมใช้',amount(a.cash))}
     ${row('กำไรขาดทุนวันนี้',signed(a.today,3)+' USDT',color(a.today))}
     ${row('กำไรขาดทุนรวม',signed(a.equity-server.initial,3)+' USDT',color(a.equity-server.initial))}
     ${row('รายการที่ปิดแล้ว',a.total+' ครั้ง')}
-    <p>กำไรสุทธิรวมค่าธรรมเนียมและมูลค่าที่คาดว่าจะได้รับหากขายตอนนี้ เริ่มนับวันใหม่เวลา 00:00 น. ตามเวลาไทย</p>
+    </div><div class="pane"><p>กำไรสุทธิรวมค่าธรรมเนียมและมูลค่าที่คาดว่าจะได้รับหากขายตอนนี้ เริ่มนับวันใหม่เวลา 00:00 น. ตามเวลาไทย</p>
     <div class="transfers">
       <a class="subtle" href="/api/backup" download>สำรองพอร์ต</a>
       <button class="subtle" data-click="importFile" ${a.pos||a.bot||a.total||a.logs.length?'disabled':''}>กู้คืนจากไฟล์</button>
       <input type="file" id="snapshot" accept=".json,application/json" hidden>
     </div>
     <p class="transferNote">เก็บไฟล์ JSON ไว้ย้ายเครื่อง กู้คืนได้เฉพาะพอร์ตใหม่</p>
-    <button class="resetBtn" data-click="reset" ${a.pos||a.bot?'disabled':''}>${icon('RotateCcw')}รีเซ็ตพอร์ตจำลอง</button>`)
+    <button class="resetBtn" data-click="reset" ${a.pos||a.bot?'disabled':''}>${icon('RotateCcw')}รีเซ็ตพอร์ตจำลอง</button></div>`)
 }
 function importFile(){
   const input=$('snapshot')
@@ -265,17 +364,17 @@ function breakeven(){
 function analysis(){
   const s=server.signal
   show('วิเคราะห์ '+pair+'/USDT · '+label(frame),s?`
-    <div class="notice ${sides[s.side][1]}">${icon('Sparkles')} ${sides[s.side][0]} · ${s.score} / 100</div>
-    <p>โมเดล k-NN พบว่าราคาสูงขึ้นหลังผ่านไป 5 แท่ง ใน ${s.wins} จาก ${s.count} รูปแบบที่ใกล้เคียงที่สุด จากตัวอย่างย้อนหลัง 356 ชุด</p>
+    <div class="pane"><div class="notice ${sides[s.side][1]}">${icon('Sparkles')} ${sides[s.side][0]} · ${s.score} / 100</div>
+    <p>k-NN เทียบข้อมูลย้อนหลัง 356 ชุด พบว่าราคาสูงขึ้นใน 5 แท่งถัดไป ${s.wins} จาก ${s.count} รูปแบบที่ใกล้เคียงที่สุด</p>
     ${row('แนวโน้ม EMA 9 / 21',s.fast>s.slow?'ขาขึ้น':s.fast<s.slow?'ขาลง':'ทรงตัว',color(s.fast-s.slow))}
     ${row('EMA 9 · EMA 21',val(s.fast)+' · '+val(s.slow))}
     ${row('RSI 14',fmt(s.rsi))}${row('ปริมาณเทียบค่าเฉลี่ย 20 แท่ง',fmt(s.volume)+' เท่า')}
     ${row('แท่งล่าสุดปิดเมื่อ',time(s.asof,'full')+' น.')}
-    <p>คะแนนรวมจากรูปแบบราคาและปริมาณซื้อขาย 60% แนวโน้ม EMA 24% และ RSI 16% เป็นคะแนนทิศทาง ไม่ใช่โอกาสทำกำไร</p>
+    </div><div class="pane"><p>คะแนนทิศทางมาจากราคาและปริมาณซื้อขาย 60% แนวโน้ม EMA 24% และ RSI 16% คะแนนนี้ไม่ได้บอกโอกาสทำกำไร</p>
     ${breakeven()}
     <h3>เงื่อนไขของบอท</h3>
     <p>ซื้อเมื่อคะแนน ≥ ${server.buy}, EMA 9 สูงกว่า EMA 21 และ RSI อยู่ที่ 50–75 ขายเมื่อคะแนน ≤ ${server.sell}, ครบเวลา 5 แท่ง หรือถึง TP / SL บอทไม่เปิดชอร์ต ข่าวใช้ประกอบการอ่านเท่านั้น</p>
-    <button class="subtle" data-click="goTest">${icon('FlaskConical')}ทดสอบย้อนหลัง</button>`:empty('รอข้อมูลแท่งราคาล่าสุด','Clock'))
+    <button class="subtle" data-click="goTest">${icon('FlaskConical')}ทดสอบย้อนหลัง</button></div>`:empty('รอข้อมูลแท่งราคาล่าสุด','Clock'))
 }
 function confirm(op){
   const {account:a,plan:m}=server,p=a.pos,c=a.config
@@ -285,19 +384,19 @@ function confirm(op){
   const buttons={buy:'ยืนยันซื้อ',sell:'ยืนยันปิดสถานะ',start:'ยืนยันเปิดบอท',reset:'ลบข้อมูลและรีเซ็ต'}
   let detail=''
   if(start||buy){
-    detail=`<div class="notice">${coin(pair)}${pair}/USDT · ${label(frame)} · เงินจำลอง</div>
+    detail=`<div class="pane"><div class="notice">${coin(pair)}${pair}/USDT · ${label(frame)} · เงินจำลอง</div>
       ${row('เงินต่อออเดอร์',amount(c.amount))}
       ${buy?row('ราคาซื้อโดยประมาณ',val(m.entry)+' USDT'):row('กลยุทธ์','AI Scalping')}
       ${row('ทำกำไร / ตัดขาดทุน','+'+pct(c.tp)+' / −'+pct(c.sl))}
       ${row('ขาดทุนสูงสุดต่อวัน',amount(c.limit))}
-      ${breakeven()}
+      </div><div class="pane">${breakeven()}
       <p>${start?'บอทจะรอสัญญาณซื้อจากแท่งที่ปิดแล้ว เปิดครั้งละ 1 สถานะ และปิดเมื่อถึง TP / SL มีสัญญาณขาย หรือครบเวลา 5 แท่ง การเปลี่ยนกราฟจะไม่เปลี่ยนคู่ของบอท':'ซื้อที่ราคาเสนอขายล่าสุด รวมค่าธรรมเนียมในวงเงิน สถานะที่ซื้อเองจะปิดเมื่อแตะ TP / SL ถึงขีดจำกัดรายวัน หรือคุณปิดเอง'}</p>
       <p>ระบบตรวจราคาทุกไม่กี่วินาทีขณะเซิร์ฟเวอร์ทำงาน หากหยุดพักหรือขาดการเชื่อมต่ออาจพลาดจุดออกได้</p>`
   }else if(sell){
     detail=row('สถานะ',p.pair+'/USDT')+row('กำไรสุทธิโดยประมาณ',signed(a.unrealized,3)+' USDT',color(a.unrealized))+
       '<p>ขายทั้งหมดที่ราคาเสนอซื้อล่าสุด รวมค่าธรรมเนียมแล้ว '+(a.bot?'บอทยังทำงานและอาจซื้อใหม่ในแท่งถัดไป':'')+'</p>'
   }else detail='<p>ประวัติการเทรด บันทึกบอท และการตั้งค่าจะถูกลบทั้งหมด เงินจำลองจะกลับเป็น 10,000 USDT การดำเนินการนี้ย้อนกลับไม่ได้</p>'
-  show(titles[op],detail+`<div class="actions"><button class="subtle" data-click="dismiss">ยกเลิก</button><button class="primary ${start||buy?'':'danger'}" data-click="confirm">${buttons[op]}</button></div>`)
+  show(titles[op],detail+`<div class="actions"><button class="subtle" data-click="dismiss">ยกเลิก</button><button class="primary ${start||buy?'':'danger'}" data-click="confirm">${buttons[op]}</button></div>${start||buy?'</div>':''}`)
 }
 async function action(data){
   if(busy)return
@@ -309,6 +408,7 @@ async function action(data){
     modal.close()
     server.account=account
     if(['settings','reset','restore'].includes(data.action)){backResult=null;renderTest()}
+    ledgerPage=0
     tab=data.action==='sell'?'history':'open'
     render()
     toast({restore:'กู้คืนพอร์ตแล้ว · บอทปิดอยู่',start:'เปิดบอทเงินจำลองแล้ว',buy:'ซื้อด้วยเงินจำลองแล้ว',sell:'ปิดสถานะแล้ว',stop:account.pos?'ปิดบอทแล้ว · สถานะเดิมยังมีระบบดูแลจุดออก':'ปิดบอทแล้ว',settings:'บันทึกการตั้งค่าแล้ว',reset:'รีเซ็ตพอร์ตจำลองแล้ว'}[data.action])
@@ -319,7 +419,7 @@ async function action(data){
 }
 function renderTest(){
   if(!backResult){
-    html('results','<div class="card">'+empty('เลือกคู่เทรดและช่วงเวลา แล้วกดเริ่มทดสอบ','FlaskConical')+'</div>')
+    html('results','<div class="card testIntro">'+empty('เลือกคู่เทรดและช่วงเวลา แล้วกดเริ่มทดสอบ','FlaskConical')+'</div>')
     return
   }
   const r=backResult,trades=r.trades, curve=[0,...r.curve],lo=Math.min(...curve),hi=Math.max(...curve)
@@ -341,9 +441,11 @@ function renderTest(){
         <path d="${d}V160H0Z" fill="url(#area)"/><path d="M0 ${y(0)}h900" stroke="#7e90a6" stroke-dasharray="5 6"/>
         <path d="${d}" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
         <small>${signed(hi,3)}</small><small>${signed(lo,3)}</small></div>
-      <p>ทดสอบทีละแท่งโดยใช้เฉพาะข้อมูลก่อนหน้า เข้าแท่งถัดไปด้วยเงิน ${amount(r.config.amount)} ต่อครั้ง ค่าธรรมเนียม 0.10% ความคลาดเคลื่อนราคา 0.02% และครึ่งสเปรด 0.01% ต่อฝั่ง ถ้าแตะ TP และ SL ในแท่งเดียวกันจะนับ SL ก่อน ผลย้อนหลังไม่รับประกันผลในอนาคต</p>
-    </div>
-    <div class="card">${tradeTable(trades)}</div>`)
+      <div class="testActions"><p>${methodText(r)}</p>
+        <button class="subtle" data-click="method">${icon('Info')}วิธีทดสอบ</button>
+        <button class="outline" data-click="testTrades" ${trades.length?'':'disabled'}>${icon('History')}รายการเทรด (${trades.length})</button>
+      </div>
+    </div>`)
 }
 async function run(){
   $('run').disabled=true;$('run').dataset.running='1';text('run','กำลังทดสอบ…')
@@ -355,7 +457,11 @@ async function run(){
 }
 function renderNews(){
   html('filters',['ทุกข่าว',...pairs].map(f=>`<button data-filter="${f}" class="${filter===f?'active':''}">${f}</button>`).join(''))
-  const list=stories.filter(s=>filter==='ทุกข่าว'||s.coins.includes(filter))
+  const selected=stories.filter(s=>filter==='ทุกข่าว'||s.coins.includes(filter))
+  const pages=Math.ceil(selected.length/newsRows)
+  newsPage=Math.max(0,Math.min(newsPage,pages-1))
+  const list=selected.slice(newsPage*newsRows,(newsPage+1)*newsRows)
+  html('newsPages',pager('news',newsPage,pages))
   html('headlines',list.length?list.map(s=>`<a class="story" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">
     <span class="newsIcon">${s.coins.length?coin(s.coins[0]):icon('Newspaper')}</span>
     <div><div class="storyByline">${esc(s.source)} <span>·</span> ${time(s.time,'full')} น. <span class="${color(s.tone)}">${s.tone>0?'เชิงบวก':s.tone<0?'เชิงลบ':'เป็นกลาง'}</span></div>
@@ -366,7 +472,7 @@ async function getNews(manual=false){
     const d=await api('news')
     stories=d.items
     newsDelayed=d.delayed
-    text('newsTime',(d.time?(d.delayed?'ข่าวที่บันทึกไว้จาก ':'ข้อมูลจาก ')+stories[0].source+' เมื่อ '+time(d.time,'full')+' น.':d.delayed?'แหล่งข่าวไม่พร้อมใช้งาน':'กำลังโหลดข่าวตลาด…')+' · ประเมินโทนจากคำในหัวข้อเท่านั้น ไม่มีผลต่อคำสั่งของบอท')
+    text('newsTime',(d.time&&stories.length?(d.delayed?'ข่าวที่บันทึกไว้จาก ':'ข้อมูลจาก ')+stories[0].source+' เมื่อ '+time(d.time,'full')+' น.':d.delayed?'แหล่งข่าวไม่พร้อมใช้งาน':'กำลังโหลดข่าวตลาด…')+' · ประเมินโทนจากคำในหัวข้อเท่านั้น ไม่มีผลต่อคำสั่งของบอท')
     renderNews()
     if(manual)toast('โหลดรายการจากคลังข่าวแล้ว · ระบบตรวจข่าวใหม่ทุก 5 นาที')
     if(!stories.length&&!manual&&!d.delayed)setTimeout(()=>{if(page==='news')getNews()},6000)
@@ -379,6 +485,7 @@ function expand(){
   const active=$('chartPanel').classList.toggle('full')
   html('expand',icon(active?'Minimize':'Maximize'))
   $('expand').title=active?'ย่อกราฟ':'ขยายกราฟ'
+  $('expand').setAttribute('aria-label',$('expand').title)
   redraw()
 }
 async function logout(){
@@ -395,12 +502,12 @@ async function logout(){
   }
 }
 const actions={
-  logout,
+  logout,follow,monitor,method,testTrades,
   settings,wallet,importFile,analysis,run,restore:reset,expand,in:()=>zoom(2),out:()=>zoom(-2),
   auto:()=>{
     if(server.account.bot)return action({action:'stop',pair,frame})
     if(server.account.pos){
-      tab='open';ledger();$('ledger').scrollIntoView({block:'center',behavior:'smooth'})
+      selectTab('open')
     }else confirm('start')
   },
   buy:()=>confirm('buy'),sell:()=>confirm('sell'),reset:()=>confirm('reset'),
@@ -414,11 +521,15 @@ document.addEventListener('click',e=>{
   closeMenus(d.menu||(d.ind?'indMenu':''))
   if(d.pair)choose(d.pair,frame)
   else if(d.frame)choose(pair,d.frame)
-  else if(d.tab){tab=d.tab;ledger()}
+  else if(d.tab)selectTab(d.tab)
+  else if(d.record!=null)record(+d.record)
+  else if(d.list==='ledger'){ledgerPage+=Number(d.step);ledger()}
+  else if(d.list==='test')testTrades(testPage+Number(d.step))
+  else if(d.list==='news'){newsPage+=Number(d.step);renderNews()}
   else if(d.menu)$(d.menu).hidden=!$(d.menu).hidden
   else if(d.ind){chart[d.ind]=!chart[d.ind];menus();redraw()}
   else if(d.style){chart.style=d.style;menus();redraw()}
-  else if(d.filter){filter=d.filter;renderNews()}
+  else if(d.filter){filter=d.filter;newsPage=0;renderNews()}
   else if(d.click){
     if(!server&&['settings','wallet','auto','buy','analysis'].includes(d.click))return toast('กำลังโหลดข้อมูล')
     actions[d.click]()
@@ -446,6 +557,21 @@ window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()}
 window.onhashchange=navigate
 window.addEventListener('online',poll)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})
+// Use the actual panel sizes, including dynamic browser bars, for paging.
+const layoutObserver=new ResizeObserver(entries=>{
+  for(const entry of entries){
+    const {height,width}=entry.contentRect
+    if(entry.target===$('headlines')&&height){
+      newsRows=Math.max(1,Math.floor(height/(width<560?91:88)))
+      renderNews()
+    }else if(entry.target===$('ledger')){
+      ledgerRows=height?Math.max(1,Math.floor((height-6)/(width<560?37:32))):1
+      ledger()
+    }
+  }
+})
+layoutObserver.observe($('ledger'))
+layoutObserver.observe($('headlines'))
 setInterval(connection,1000)
 render()
 navigate()

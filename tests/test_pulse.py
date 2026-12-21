@@ -1,8 +1,8 @@
 import math
 import unittest
 from unittest.mock import patch
-from strategy import (FEE, SLIP, START, backtest, day, enter, features, initial,
-                      settled, signal, tick)
+from strategy import (FEE, SLIP, START, activity, backtest, day, enter, entry_checks,
+                      features, initial, settled, signal, tick)
 from markets import parse_news
 
 NOW = 1_800_000_000
@@ -25,6 +25,13 @@ class ModelTest(unittest.TestCase):
         self.assertEqual(prediction,signal(features(bars[:i+1]),i))
         self.assertEqual(prediction['count'],25)
         self.assertIn(prediction['score'],range(101))
+        self.assertEqual(all(prediction['checks'].values()),prediction['side']=='buy')
+
+    def test_entry_checks_match_thresholds(self):
+        for rsi in (50,75):
+            self.assertTrue(all(entry_checks(65,101,100,rsi).values()))
+        self.assertFalse(any(entry_checks(64,100,100,49.9).values()))
+        self.assertFalse(entry_checks(80,101,100,75.1)['rsi'])
 
     def test_backtest_proceeds(self):
         r = backtest('BTC','1m',self.series(),initial()['config'])
@@ -61,6 +68,52 @@ class BotTest(unittest.TestCase):
     def step(self,t=NOW,side='buy',bid=100,age=0):
         self.q.update(time=t-age,bid=bid,ask=bid+.01)
         tick(self.a,{'BTC':self.q},lambda *_:dict(side=side,score=70,asof=(t//60)*60),t)
+
+    def watch(self,t=NOW):
+        return activity(self.a,{'BTC':self.q},lambda pair,frame:dict(pair=pair,frame=frame),t)
+
+    def test_report_uses_actual_decision_until_next_bar(self):
+        self.assertEqual(self.watch()['phase'],'off')
+        self.a['bot']=self.bot
+        self.assertEqual(self.watch()['phase'],'checking')
+        self.step(NOW+2,side='wait')
+        self.step(NOW+5,side='buy')
+        report=self.watch(NOW+5)
+        self.assertEqual(report['phase'],'waiting')
+        self.assertEqual(report['signal']['side'],'wait')
+        self.assertEqual(report['checkedAt'],NOW+2)
+        self.assertEqual(report['nextAt'],NOW+60)
+        self.assertEqual(self.watch(NOW+26)['phase'],'stale')
+        self.q['time']=NOW+60
+        self.assertEqual(self.watch(NOW+60)['phase'],'checking')
+
+    def test_report_tracks_position_after_stop_and_reentry_delay(self):
+        self.a['bot']=self.bot
+        self.step()
+        self.a['bot']=None
+        state=self.watch()
+        self.assertEqual(state['phase'],'holding')
+        self.assertEqual(state['signal'],dict(pair='BTC',frame='1m'))
+        self.assertEqual(state['expires'],NOW+300)
+        self.a['bot']=self.bot
+        self.step(NOW+2,bid=101)
+        self.assertEqual(self.watch(NOW+2)['phase'],'cooldown')
+        self.assertEqual(self.watch(NOW+2)['nextAt'],NOW+60)
+
+    def test_manual_watch_has_no_sell_signal_or_timeout(self):
+        enter(self.a,'BTC','1m',self.q,NOW,'manual')
+        state=self.watch()
+        self.assertEqual(state['phase'],'holding')
+        self.assertIsNone(state['signal'])
+        self.assertIsNone(state['expires'])
+
+    def test_failed_entry_surfaces_pause_reason(self):
+        self.a['bot']=self.bot
+        self.a['config'].update(limit=5,amount=2500)
+        self.step()
+        self.assertIsNone(self.a['bot'])
+        self.assertEqual(self.watch()['phase'],'paused')
+        self.assertIn('ความเสี่ยง',self.watch()['reason'])
 
     def test_disabled_default_and_only_one_position(self):
         self.step()
@@ -116,6 +169,7 @@ class BotTest(unittest.TestCase):
         self.step()
         self.step(NOW+60,bid=98)
         self.assertIsNone(self.a['bot'])
+        self.assertEqual(self.watch(NOW+60)['phase'],'paused')
         self.assertEqual(self.a['trades'][0]['reason'],'limit')
         with self.assertRaises(ValueError):
             enter(self.a,'BTC','1m',self.q,NOW+60,'manual')
