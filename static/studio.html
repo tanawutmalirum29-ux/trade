@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>PulseTrade · จอ AI</title>
+  <meta name="theme-color" content="#0b111b">
+  <link rel="icon" href="/logo.svg">
+  <link rel="preload" href="/fonts/thai.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/studio.css">
+</head>
+<body>
+<header><div class="wrap row">
+  <a class="brand row" href="/"><img src="/logo.svg" alt=""> <span>Pulse<b>Trade</b></span></a>
+  <nav class="row"><button data-page="desk" aria-pressed="true"><i data-i="PanelTop"></i>จอ AI</button>
+    <button data-page="lab"><i data-i="FlaskConical"></i>ห้องทดลอง</button>
+    <a href="/#guide"><i data-i="ChartCandlestick"></i>จังหวะ IQ</a></nav>
+  <div class="row right">
+    <button id="sharePage" title="แสดง QR เปิดหน้านี้" aria-label="แสดง QR เปิดหน้านี้"><i data-i="ScanLine"></i></button>
+    <button id="modelBtn" class="soft"><span class="dot"></span><span id="modelBadge">ต่อ RunPod</span></button>
+    <button id="logout" title="ออกจากระบบ" aria-label="ออกจากระบบ" hidden><i data-i="Power"></i></button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div class="topline split">
+    <div class="row filters">
+      <select id="product" aria-label="ประเภทสัญญา"><option value="perp">IQ · PerpFuture</option><option value="crypto">IQ · Crypto</option></select>
+      <select id="pair" aria-label="เหรียญ"></select>
+      <select id="frame" aria-label="ขนาดแท่ง"><option>10s</option><option>15s</option><option>30s</option><option>1m</option></select>
+      <div class="tabs row"><button data-mode="quick" aria-pressed="true">เก็บสั้น</button><button data-mode="trend">ตามเทรนด์</button></div>
+    </div>
+    <div class="row">
+      <button class="outline" id="demoBtn"><i data-i="ShieldCheck"></i><span id="demoBadge">บัญชีฝึกหัด IQ</span></button>
+      <button class="primary" id="studyBtn"><i data-i="Play"></i><span id="studyLabel">เริ่มศึกษา</span></button>
+    </div>
+  </div>
+  <section id="desk" class="stack">
+    <div class="board">
+      <section class="card screen">
+        <div class="split toolbar">
+          <div class="row tabs"><button id="chartTab" aria-pressed="true"><i data-i="ChartCandlestick"></i>กราฟ IQ</button>
+            <button id="phoneTab"><i data-i="PanelTop"></i>จอ Android</button></div>
+          <div class="row"><button id="vision" hidden title="เลือกกรอบส่งให้ AI" aria-label="เลือกกรอบส่งให้ AI"><i data-i="Crosshair"></i></button>
+            <button id="wutBtn" class="soft"><i data-i="ScanLine"></i><span id="wutLabel">สแกน QR จอ</span></button>
+          </div>
+        </div>
+        <div class="split ticker">
+          <div class="row"><div id="asset"></div><div><h1 id="instrument">BTC / USD</h1><small id="sourceTime">รอราคา IQ Option</small></div></div>
+          <div class="number"><strong id="mid">—</strong><small>ราคากลาง · USD</small></div>
+        </div>
+        <div class="media">
+          <div id="plot"><canvas id="chart" role="img" aria-label="กราฟราคากลางจาก IQ Option"></canvas><div id="plotLegend"></div><div id="emptyChart">กำลังรับราคา IQ Option…</div></div>
+          <div id="phone" hidden>
+            <img alt="ภาพที่ Android อนุญาตให้ดู" id="screen" hidden>
+            <div id="noImage"><i data-i="PanelTop"></i><h2 id="wutStatus">แชร์หน้าต่าง IQ Option จาก Android</h2>
+              <p>เปิด Wut Cloud Host แล้วอนุญาตให้ PulseTrade ดูแอป</p>
+              <button class="soft" id="joinPhone">เชื่อมจอผ่าน QR</button></div>
+            <button id="expand" title="ขยายภาพ" aria-label="ขยายภาพ" hidden><i data-i="Maximize"></i></button>
+          </div>
+        </div>
+        <div class="quotes">
+          <div><small>ซื้อ · Ask</small><strong class="green" id="ask">—</strong></div>
+          <div><small>ขาย · Bid</small><strong class="red" id="bid">—</strong></div>
+          <div><small>สเปรด</small><strong id="spread">—</strong></div>
+          <button id="align" title="เทียบเวลาเปิดแท่งกับจอ IQ"><small>เทียบเวลาแท่ง <i data-i="Timer"></i></small><strong id="barTime">—</strong></button>
+        </div>
+      </section>
+      <aside class="card assistant pad">
+        <div class="split"><h2><i data-i="BrainCircuit"></i>ผู้ช่วยวิเคราะห์</h2>
+          <button id="sound" class="outline" aria-pressed="false"><i data-i="Bell"></i><span>เปิดเสียง</span></button></div>
+        <div class="row decision">
+          <div class="ring" id="ring"><div><small>ปิดแท่งใน ≈</small><strong id="time">—</strong></div></div>
+          <div><small id="engine">กฎจากแท่งปิด</small><h3 id="cue" aria-live="polite">รอข้อมูล</h3><small id="timerHint">รอราคาใหม่</small></div>
+        </div>
+        <p id="reason">เลือกเริ่มศึกษาเพื่อบันทึกผลการจำลอง</p>
+        <div class="values">
+          <div><span>EMA 9 / 21</span><strong id="ema">—</strong></div>
+          <div><span>RSI 14</span><strong id="rsi">—</strong></div>
+          <div><span>k-NN · 15 ตัวอย่าง</span><strong id="knn">—</strong></div>
+          <div><span>ภาพจาก Wut</span><strong id="frameAge">ยังไม่เชื่อม</strong></div>
+          <div><span>อ่านจอด้วย AI</span><strong id="readout">ปิดอยู่</strong></div>
+          <div id="visualPrices" hidden><span>Ask / Bid ในภาพ</span><strong id="visionQuote"></strong></div>
+          <div id="analysisTime" hidden><span>ผลจากโมเดล</span><strong id="modelAge"></strong></div>
+        </div>
+        <p id="risk" class="tip">ราคาสาธารณะและเวลาแท่งอาจต่างจากแอปจริง ตรวจใน IQ ก่อนตัดสินใจ</p>
+      </aside>
+    </div>
+    <div class="status card split"><div class="row"><i data-i="Shield"></i><div><strong id="orderStatus">ยังไม่ส่งคำสั่งเข้า IQ</strong><small id="studyStatus">เปิดหน้านี้ค้างไว้ระหว่างศึกษา</small></div></div>
+      <button id="stopDemo" class="danger" hidden>หยุดบอท IQ</button><button class="soft" id="resultsLink">ดูผลทดลอง <i data-i="ArrowRight"></i></button>
+    </div>
+    <div class="notes">
+      <article class="card pad">
+        <div class="split"><h2><i data-i="Newspaper"></i>ข่าวและผลกระทบ</h2><small id="newsTime">รอข้อมูล</small></div>
+        <p id="newsSummary">เมื่อเชื่อม RunPod และเริ่มศึกษา โมเดลจะอ่านหัวข้อและคำโปรยที่มีใน RSS</p>
+        <div id="stories"></div>
+      </article>
+      <article class="card pad">
+        <div class="split"><h2><i data-i="FileClock"></i>ดีลจำลอง</h2><small>รวมสเปรด · ไม่ใช้เงินจริง</small></div>
+        <div id="trials"></div><p id="hint">ระบบทดสอบกฎเก็บสั้นและตามเทรนด์พร้อมกัน โดยใช้ Ask กับ Bid คนละฝั่ง</p>
+      </article>
+    </div>
+  </section>
+  <section id="lab" class="stack" hidden>
+    <div class="status card split" id="labLive" hidden><strong id="labOrder"></strong><button class="danger" id="labStop">หยุดบอท IQ</button></div>
+    <article class="card pad">
+      <div class="split"><h1>ห้องทดลองจังหวะเข้าออก</h1><button id="export" class="soft"><i data-i="Database"></i>บันทึกข้อมูล JSON</button></div>
+      <p>สัญญาและการตั้งค่าปัจจุบัน · ทดสอบไปข้างหน้าจากราคาที่สังเกตได้ แต่ละกลยุทธ์เปิดทีละหนึ่งดีล</p>
+      <div class="table"><table><thead><tr><th>กลยุทธ์</th><th>รอบครบ 5 แท่ง</th><th>รอ</th><th>ช้า</th><th>ปิดแล้ว</th><th>ชนะ</th><th>เฉลี่ย / ดีล</th><th>ลดลงสูงสุด</th></tr></thead><tbody id="metrics"></tbody></table></div>
+      <p class="tip" id="takeaway">ยังไม่มีข้อมูลเพียงพอ</p>
+      <small>คิดส่วนต่างราคาเป็น % ของราคาเข้า รวมสเปรดแล้ว ยังไม่รวมค่าธรรมเนียมหรือเลเวอเรจ การลดลงสูงสุดวัดจากผลรวมรายดีลเป็นจุดเปอร์เซ็นต์</small>
+    </article>
+    <article class="card pad">
+      <h2><i data-i="History"></i>บันทึกจากแท่งปิด</h2>
+      <p>แตะแถวเพื่ออ่านเหตุผลและราคา ผล 1, 3 และ 5 แท่งคือการสมมติถือจนถึงเวลานั้น แถวที่รอแสดงผลฝั่งซื้อและขายตามลำดับ</p>
+      <div class="table"><table><thead><tr><th>เวลา</th><th>วิธี</th><th>ทิศ</th><th>+1 แท่ง</th><th>+3 แท่ง</th><th>+5 แท่ง</th><th>ผลจำลอง</th></tr></thead><tbody id="history"></tbody></table></div>
+      <p id="saveStatus">เก็บ 1,800 รายการล่าสุดในเบราว์เซอร์เครื่องนี้ ไม่เก็บภาพหรือรหัส API ในประวัติ</p>
+    </article>
+  </section>
+  <footer class="split"><span>IQ Option · ราคาสาธารณะ · เวลาไทย UTC+7</span><span>ใช้ศึกษาเท่านั้น · ไม่มีโหมดเงินจริง</span></footer>
+</main>
+<dialog id="modal"><div class="split modalHeader"><h2 id="title"></h2><button id="dismiss" aria-label="ปิด"><i data-i="X"></i></button></div><div id="body"></div><p id="error" aria-live="polite"></p></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="/studio.js"></script>
+</body></html>

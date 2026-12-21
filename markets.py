@@ -3,6 +3,7 @@ import asyncio
 from email.utils import parsedate_to_datetime
 import json
 import logging
+from html import unescape
 import math
 import re
 import time
@@ -41,7 +42,10 @@ def parse_news(raw, source='CoinDesk'):
         tone = len(words & positive)-len(words & negative)
         coins = [k for k,name in zip(PAIRS,('bitcoin','ethereum','solana','binance','ripple'))
                  if k.lower() in words or name in words]
-        items.append(dict(title=title, source=source, url=url, time=when, coins=coins, tone=tone))
+        description = unescape(item.findtext('description','')[:4000])
+        summary = ' '.join(re.sub('<[^>]*>', ' ', description).split())[:480]
+        items.append(dict(title=title, source=source, url=url, time=when, coins=coins, tone=tone,
+                          summary=summary if summary!=title else '',seen=int(time.time())))
     return sorted(items,key=lambda x:-x['time'])[:30]
 
 

@@ -185,6 +185,10 @@ class IQFeed:
                 for bar in examples:
                     bar[5] = 1
             result = direction(closed, mode, examples)
+            alt = 'quick' if mode=='trend' else 'trend'
+            other = direction(closed, alt, examples)
+            result['modes'] = {name:{k:view[k] for k in ('side','model','candle','horizon')}
+                               for name,view in ((mode,result),(alt,other))}
         q = quotes[pair]
         revision = start*10000+(start-ticks[0][0])%10000 if len(bars)<HISTORY+1 else start*10000
         return quotes, sparks, dict(

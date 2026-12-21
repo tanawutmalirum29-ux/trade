@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from access import COOKIE, PUBLIC, SIGN_IN, Credentials, Sessions
 from portable import Settings, Snapshot, snapshot
 from markets import Market
+from studio import Studio
 from guide import PERIODS, MAX_DELAY, guide_snapshot
 from iq import INSTRUMENTS
 from strategy import (PAIRS, FRAMES, FEE, SLIP, MAX_AGE, BUY, SELL, START, initial, tick, enter,
@@ -24,6 +25,7 @@ FILE = Path(os.getenv('PULSE_FILE', ROOT/'state'/'paper.json'))
 PASSWORD = os.getenv('PULSE_PASSWORD','')
 HOSTED = any(os.getenv(k) for k in ('PULSE_DEPLOYED','RENDER','RAILWAY_ENVIRONMENT_ID'))
 sessions = Sessions()
+studio = Studio()
 market = Market()
 account = initial()
 
@@ -61,11 +63,20 @@ async def life(app):
     if os.getenv('RENDER_GIT_COMMIT'):
         # Bounded startup check from the deployment network. Health probes never poll IQ.
         market.iq.watch('perp', 'BTC', 10)
-    task = asyncio.create_task(market.loop(account,process))
-    yield
-    task.cancel()
-    with suppress(asyncio.CancelledError):
-        await task
+    async def expire_models():
+        while True:
+            await asyncio.sleep(30)
+            studio.prune(sessions)
+
+    tasks = [asyncio.create_task(market.loop(account,process)), asyncio.create_task(expire_models())]
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 app = FastAPI(lifespan=life,docs_url=None,redoc_url=None,openapi_url=None)
@@ -92,6 +103,7 @@ async def guard(request:Request, call_next):
         res.headers['X-Frame-Options']='DENY'
         res.headers['Content-Security-Policy']=(
             "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data: blob:; connect-src 'self' wss://ws.iqoption.com wss://ws.trade.iqoption.com; "
             "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
         )
     if path.startswith('/api') or PASSWORD:
@@ -119,6 +131,7 @@ async def session():
 
 @app.post('/api/logout')
 async def logout(request:Request):
+    studio.forget(request.cookies.get(COOKIE))
     sessions.revoke(request)
     response = JSONResponse({'ok':True})
     response.delete_cookie(COOKIE,path='/',secure=HOSTED or request.url.scheme=='https',httponly=True)
@@ -289,4 +302,10 @@ async def test(pair:str,frame:str):
     return dict(**result,pair=pair,frame=frame,config=config)
 
 
+@app.get('/studio')
+async def studio_page():
+    return FileResponse(ROOT/'static'/'studio.html',media_type='text/html')
+
+
+studio.attach(app,market,lambda:sessions,lambda:PASSWORD)
 app.mount('/',StaticFiles(directory=ROOT/'static',html=True),name='static')

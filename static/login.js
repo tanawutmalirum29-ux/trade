@@ -72,7 +72,7 @@ form.onsubmit=async event=>{
     }
     if(!check.ok)throw Error()
     complete=true
-    if(location.pathname==='/'||location.pathname==='/index.html')location.reload()
+    if(['/','/index.html','/studio','/studio.html'].includes(location.pathname))location.reload()
     else location.replace('/')
   }catch{
     message('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง')

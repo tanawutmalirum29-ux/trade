@@ -328,3 +328,8 @@
   .iq .summary #chosen,.iq .iqPrices{line-height:1.1}
   .iq .iqPrices strong{font-size:12px;margin-top:0}
 }
+#studioLink{display:flex;align-items:center;gap:5px;border:1px solid #265552;color:var(--aqua);background:#102c31;border-radius:8px;padding:6px 9px;font-size:12px;white-space:nowrap}
+#studioLink .icon{height:16px;width:16px}
+@media(max-width:1080px){#studioLink span{display:none}#studioLink{padding:6px}}
+@media(max-width:940px){.header .rightTools #feed{display:none}#studioLink{padding:4px}}
+@media(max-width:810px) and (min-width:701px), (max-width:380px){.header .brand{font-size:0}.header .brand img{margin:0;width:25px}}

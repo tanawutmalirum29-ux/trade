@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 COOKIE = 'pulse_session'
 PUBLIC = frozenset(('/healthz','/api/login','/login.css','/login.js','/orbit.svg','/logo.svg',
                     '/fonts/thai.woff2','/fonts/inter.woff2'))
-SIGN_IN = frozenset(('/','/index.html','/login','/login.html'))
+SIGN_IN = frozenset(('/studio','/studio.html','/','/index.html','/login','/login.html'))
 SESSION_TTL = 12 * 3600
 REMEMBER_TTL = 7 * 86400
 
