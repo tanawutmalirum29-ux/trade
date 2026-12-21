@@ -57,6 +57,7 @@ form.onsubmit=async event=>{
       return
     }
     if(!response.ok){
+      if(response.status===503){message('กรุณาตั้ง PULSE_PASSWORD อย่างน้อย 6 ตัวอักษรใน Cloudflare ก่อน');return}
       if(response.status===401){
         message('รหัสผ่านไม่ตรงกัน ตรวจภาษาแป้นพิมพ์และตัวพิมพ์เล็ก–ใหญ่',true)
         field.focus()

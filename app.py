@@ -50,8 +50,8 @@ def process():
 
 @asynccontextmanager
 async def life(app):
-    if HOSTED and len(PASSWORD.strip()) < 16:
-        raise RuntimeError('Set PULSE_PASSWORD to a private random password of 16+ characters.')
+    if HOSTED and len(PASSWORD.strip()) < 6:
+        raise RuntimeError('Set PULSE_PASSWORD to a private random password of 6+ characters.')
     if PASSWORD and (not PASSWORD.isprintable() or len(PASSWORD)>1024):
         raise RuntimeError('PULSE_PASSWORD must contain printable characters only (max 1024).')
     if FILE.exists():
@@ -60,9 +60,6 @@ async def life(app):
         account['bot'] = None
         log_event(account,'บอทปิดเมื่อเริ่มเซิร์ฟเวอร์ใหม่',time.time())
         save()
-    if os.getenv('RENDER_GIT_COMMIT'):
-        # Bounded startup check from the deployment network. Health probes never poll IQ.
-        market.iq.watch('perp', 'BTC', 10)
     async def expire_models():
         while True:
             await asyncio.sleep(30)
@@ -166,10 +163,6 @@ def portfolio(now):
 @app.get('/healthz')
 async def health():
     # Liveness only. A sleeping market feed is normal without a connected client.
-    if os.getenv('RENDER_GIT_COMMIT'):
-        return {'ok': True, 'revision': os.environ['RENDER_GIT_COMMIT'][:12],
-                'iqQuoteReceived': INSTRUMENTS['perp']['BTC'] in market.iq.quotes,
-                'iqHistoryReceived': (INSTRUMENTS['perp']['BTC'], 10) in market.iq.reference}
     return {'ok': True}
 
 

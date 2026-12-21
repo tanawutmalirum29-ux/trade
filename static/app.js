@@ -1,3 +1,4 @@
+import {live} from './live.js'
 import {describe,monitorDetail} from './monitor.js'
 import {$,coin,color,dial,digits,fmt,frames,icon,label,signed,spark,time,tokens} from './visual.js'
 import {chart,redraw,reset,zoom} from './chart.js'
@@ -107,7 +108,7 @@ function navigate(){
   clearInterval(newsTimer)
   if(page==='news'){
     getNews()
-    newsTimer=setInterval(()=>getNews(),60000)
+    newsTimer=setInterval(()=>getNews(),300000)
   }
   if(page==='test'){renderTest();render()}
   if(page==='trade')redraw()
@@ -277,18 +278,20 @@ function pager(domain,at,pages){
 }
 async function poll(){
   clearTimeout(pollTimer)
-  const id=++stateTask,guiding=page==='guide'
+  const started=performance.now(),id=++stateTask,guiding=page==='guide'
   try{
     const {mode,phase,source}=guide.prefs
     const route=guiding?'guide?'+new URLSearchParams({pair,rev,frame,mode,phase,source}):`state?pair=${pair}&frame=${frame}&rev=${rev}`
     const sent=performance.now()
-    const data=await api(route)
+    if(document.hidden)return
+    const data=await live(route,api)
     if(id!==stateTask)return
     const elapsed=(performance.now()-sent)/1000
     if(guiding&&elapsed>2)throw Error('ข้อมูลมาถึงช้าเกินไป')
     if(guiding&&((data.source??'binance')!==source||data.guide&&(data.guide.source??'binance')!==source))
       throw Error('แหล่งราคาไม่ตรงกับที่เลือก')
-    offset=data.now+elapsed/2-Date.now()/1000;server=data;offline=false
+    offset=data.now+Math.max(0,elapsed-(data.processing||0))/2-Date.now()/1000;server=data;offline=false
+    if(!iq())text('venue',data.browserSpot?'Binance Spot · ผ่านเบราว์เซอร์':'Binance Spot')
     if(data.guide){
       const g=data.guide
       chart.step=g.step
@@ -300,8 +303,8 @@ async function poll(){
   }catch(e){
     if(id===stateTask){offline=true;connection();console.error(e)}
   }finally{
-    const delay=guiding?(document.hidden?3000:offline?1000:650):!rev||!fresh(pair)||!server?.signal?1000:3000
-    if(id===stateTask)pollTimer=setTimeout(poll,delay)
+    const delay=guiding?Math.max(200,1000-(performance.now()-started)):3000
+    if(id===stateTask&&!document.hidden)pollTimer=setTimeout(poll,delay)
   }
 }
 function ledger(){
@@ -477,7 +480,7 @@ function confirm(op){
       ${row('ขาดทุนสูงสุดต่อวัน',amount(c.limit))}
       </div><div class="pane">${breakeven()}
       <p>${start?'บอทจะรอสัญญาณซื้อจากแท่งที่ปิดแล้ว เปิดครั้งละ 1 สถานะ และปิดเมื่อถึง TP / SL มีสัญญาณขาย หรือครบเวลา 5 แท่ง การเปลี่ยนกราฟจะไม่เปลี่ยนคู่ของบอท':'ซื้อที่ราคาเสนอขายล่าสุด รวมค่าธรรมเนียมในวงเงิน สถานะที่ซื้อเองจะปิดเมื่อแตะ TP / SL ถึงขีดจำกัดรายวัน หรือคุณปิดเอง'}</p>
-      <p>ระบบตรวจราคาทุกไม่กี่วินาทีขณะเซิร์ฟเวอร์ทำงาน หากหยุดพักหรือขาดการเชื่อมต่ออาจพลาดจุดออกได้</p>`
+      <p>ตรวจราคาเฉพาะเมื่อเปิดดูเว็บ หากซ่อนหรือปิดทุกจอ บอท Spot จะพักและอาจพลาดจุดออก เปิดจออีกครั้งเพื่อให้บอททำงานต่อ</p>`
   }else if(sell){
     detail=row('สถานะ',p.pair+'/USDT')+row('กำไรสุทธิโดยประมาณ',signed(a.unrealized,3)+' USDT',color(a.unrealized))+
       '<p>ขายทั้งหมดที่ราคาเสนอซื้อล่าสุด รวมค่าธรรมเนียมแล้ว '+(a.bot?'บอทยังทำงานและอาจซื้อใหม่ในแท่งถัดไป':'')+'</p>'
@@ -554,6 +557,7 @@ function renderNews(){
     <h3>${esc(s.title)}</h3></div>${icon('ExternalLink')}</a>`).join(''):empty(stories.length?'ยังไม่มีข่าวของเหรียญนี้':newsDelayed?'ข่าวยังไม่พร้อม ระบบจะตรวจสอบอีกครั้งในไม่กี่นาที':'กำลังโหลดข่าวตลาด…','Newspaper'))
 }
 async function getNews(manual=false){
+  if(document.hidden)return
   try{
     const d=await api('news')
     stories=d.items
@@ -656,7 +660,8 @@ window.addEventListener('online',poll)
 window.addEventListener('offline',()=>{offline=true;connection()})
 document.addEventListener('visibilitychange',()=>{
   if(page==='guide'){offline=true;connection()}
-  if(!document.hidden)poll()
+  if(document.hidden){++stateTask;clearTimeout(pollTimer)}
+  else{poll();if(page==='news')getNews()}
 })
 // Use the actual panel sizes, including dynamic browser bars, for paging.
 const layoutObserver=new ResizeObserver(entries=>{

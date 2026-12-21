@@ -1,3 +1,4 @@
+import {liveFrame} from '../live.js'
 // Wut Browser WUT2 receiver, based on direct-worker.js and shared-apps.ts at
 // 3483eba62f3127d501effdbf1466b10172f4a81e. View only, no input or keyboard operations.
 const relay='https://wut-scan-qr.thanawutmalirum29.workers.dev'
@@ -22,9 +23,10 @@ async function webPeer(row,body,signal) {
     packet.set(unhex(await sha(row.token)))
     packet.set(iv,32)
     packet.set(new Uint8Array(cipher),44)
-    const response=await fetch('/api/studio/wut',{
+    const frame=body.op==='sharedApp'&&body.action==='frame'
+    const response=await ((frame&&liveFrame(row.id,packet,signal))||fetch('/api/studio/wut',{
       method:'POST',signal,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',
-      headers:{'Content-Type':'application/octet-stream','X-Wut-Route':row.id,'X-Pulse':'paper'},body:packet})
+      headers:{'Content-Type':'application/octet-stream','X-Wut-Route':row.id,'X-Pulse':'paper'},body:packet}))
     if (!response.ok) throw Object.assign(Error('ส่งข้อมูล Wut ไม่สำเร็จ ตรวจโฮสต์และ QR'),{status:response.status})
     const size=Number(response.headers.get("x-wut-length") ?? response.headers.get("content-length"))
     if (!Number.isSafeInteger(size) || size<28 || size>4194304 || !response.body) problem('response')
@@ -152,7 +154,7 @@ export class Receiver{
       }else if(res.state!=='wait'){
         this.expired(res.reason==='protected'?'แอปป้องกันการจับภาพ · ตรวจใน Android':'เปิด IQ Option ไว้ด้านหน้าบน Android')
       }
-      this.#timer=setTimeout(()=>this.#poll(v),550)
+      this.#timer=setTimeout(()=>this.#poll(v),900)
     }catch{
       if(v!==this.#version)return
       this.stop(false)

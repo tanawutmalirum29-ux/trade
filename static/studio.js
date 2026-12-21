@@ -1,3 +1,5 @@
+import {archive} from './archive.js'
+import {live} from './live.js'
 import {$,icon,coin,fmt,digits,time,signed} from './visual.js'
 import {chart,redraw,reset} from './chart.js'
 import {availability,move,exitPrice} from './position.js'
@@ -72,12 +74,15 @@ function records(){
     return Array.isArray(data)?data.filter(r=>r&&methods.includes(r.strategy)&&typeof r.key==='string'&&Number.isFinite(r.at)).slice(-1800):[]
   }catch{return []}
 }
+let syncStudy
 const study=new Study(records(),rows=>{
   try{localStorage.setItem(storage,JSON.stringify(rows))}
   catch{text('saveStatus','เครื่องนี้บันทึกถาวรไม่ได้ ส่งออก JSON ก่อนปิดหน้า')}
   if(lab)renderResults()
+  syncStudy?.()
 })
 study.interrupt()
+syncStudy=archive(study,request,msg=>text('saveStatus',msg),()=>{if(lab)renderResults()})
 function resultNote(s){
   const n=s.observations
   return 'AI ศึกษาครบ '+n+' รอบ · '+(n<STUDY_MIN?'รออีก '+(STUDY_MIN-n)+' รอบก่อนเปิดใช้ Demo':'ถึงเกณฑ์จำนวนรอบทดลองแล้ว')
@@ -199,7 +204,7 @@ function modelDialog(preset){
     '<form id="cfg" autocomplete="off"><label>Base URL<input type="url" name="url" placeholder="https://…-8000.proxy.runpod.net/v1" required></label>'+
     '<label>ชื่อโมเดล<input name="model" placeholder="ชื่อที่ให้บริการใน /v1/models" required maxlength="160"></label>'+
     '<label>API Key<input type="password" name="key" required autocomplete="off"></label>'+
-    '<small>เก็บกุญแจในหน่วยความจำเซิร์ฟเวอร์สูงสุด 12 ชั่วโมง การทดสอบจะเรียก API หนึ่งครั้ง เมื่อเริ่มศึกษาอาจเรียกทุกแท่งและมีค่าใช้จ่าย</small>'+
+    '<small>กุญแจอยู่ฝั่งเซิร์ฟเวอร์สูงสุด 12 ชั่วโมง การทดสอบจะเรียก API หนึ่งครั้ง เมื่อเริ่มศึกษาอาจเรียกทุกแท่งและมีค่าใช้จ่าย</small>'+
     '<button class="primary">ทดสอบและเชื่อมต่อ</button></form>'+
     (connected()&&!model.configured?'<button class="danger" id="forgetAI">ตัดการเชื่อมต่อเครื่องนี้</button>':''))
   if(preset){
@@ -608,11 +613,11 @@ async function poll(){
   clearTimeout(timer)
   if(document.hidden)return
   try{
-    const data=await request('guide?'+new URLSearchParams({pair,frame,mode,phase,source,rev}))
+    const data=await live('guide?'+new URLSearchParams({pair,frame,mode,phase,source,rev}),request)
     if(id!==task)return
     const elapsed=(performance.now()-start)/1000
     if(elapsed>2)throw Error('ราคาอัปเดตช้า')
-    offset=data.now+elapsed/2-Date.now()/1000
+    offset=data.now+Math.max(0,elapsed-(data.processing||0))/2-Date.now()/1000
     if(studying&&g&&(!data.guide||data.guide.quoteAt-g.quoteAt>4||data.guide.quoteAt<g.quoteAt||g.ready&&!data.guide.ready))
       interrupt('ราคา IQ ขาดช่วง')
     g=data.guide;unavailable=data.unavailable;offline=false
@@ -621,7 +626,7 @@ async function poll(){
     if(id!==task)return
     offline=true;checkFresh();render()
   }finally{
-    if(id===task&&!document.hidden)timer=setTimeout(poll,Math.max(200,900-(performance.now()-start)))
+    if(id===task&&!document.hidden)timer=setTimeout(poll,Math.max(200,1000-(performance.now()-start)))
   }
 }
 function change(){
@@ -684,11 +689,15 @@ $('sound').onclick=()=>{
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden)pauseAll()
-  else{poll();fetchNews()}
+  else{poll();fetchNews();syncStudy();if(!modelLoaded)loadModel()}
 })
 window.addEventListener('pagehide',()=>{pauseAll();receiver.stop()})
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 setInterval(()=>{if(!document.hidden){checkFresh();render()}},250)
-setInterval(fetchNews,120000)
-change();fetchNews()
-request('studio/model').then(setModel).catch(e=>toast(e.message))
+setInterval(fetchNews,300000)
+let modelLoaded=false
+function loadModel(){
+  if(document.hidden)return
+  request('studio/model').then(data=>{modelLoaded=true;setModel(data)}).catch(e=>toast(e.message))
+}
+change();fetchNews();syncStudy();loadModel()
