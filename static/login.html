@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090e17">
+  <title>เข้าสู่ระบบ · PulseTrade</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="preload" href="/fonts/thai.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/login.css">
+  <script src="/login.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="wordmark"><img src="/logo.svg" alt="">Pulse<span>Trade</span></div>
+    <div class="mode"><svg viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M3 6a2 2 0 0 0 2 2h15a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M21 12h-4a2.5 2.5 0 0 0 0 5h4"/></svg>โหมดเงินจำลอง</div>
+  </header>
+  <main>
+    <div class="art" aria-hidden="true"><img src="/orbit.svg" alt=""></div>
+    <section aria-labelledby="heading">
+      <div class="emblem" aria-hidden="true">
+        <svg viewBox="0 0 28 28"><path d="M14 2.4c-3.4 2.4-7 3.5-10 4v7c0 5.2 3.7 9.5 10 12.3 6.3-2.8 10-7.1 10-12.3v-7c-3-.5-6.6-1.6-10-4Z"/><path d="m10 14 2.7 2.8 5.6-6"/></svg>
+      </div>
+      <h1 id="heading">เข้าสู่ระบบ</h1>
+      <p class="intro">กรอกรหัสผ่านเพื่อเปิดพอร์ตส่วนตัวของคุณ</p>
+      <form novalidate method="post" action="/api/login">
+        <div class="labels">
+          <label for="password">รหัสผ่าน</label>
+          <button type="button" id="help" aria-controls="tips" aria-expanded="false">ลืมรหัสผ่าน?</button>
+        </div>
+        <div class="field">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+          <input id="password" type="password" placeholder="กรอกรหัสผ่านของคุณ" aria-describedby="message" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+          <button id="show" aria-label="แสดงรหัสผ่าน" aria-pressed="false" type="button">
+            <svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="slash" d="M3 3l18 18"/></svg>
+          </button>
+        </div>
+        <p id="message" hidden role="alert"></p>
+        <label class="remember"><input type="checkbox" id="remember"><span><svg viewBox="0 0 16 16"><path d="m3 8 3 3 7-7"/></svg></span>จดจำฉันบนอุปกรณ์นี้</label>
+        <button id="enter" type="submit"><span>เข้าสู่ระบบ</span><svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+      </form>
+      <div id="tips" hidden>
+        <strong>เปลี่ยนรหัสผ่านบน Render</strong>
+        <p>เปิดบริการของคุณใน Render แล้วไปที่ Environment เลือกแก้ไข <bdi>PULSE_PASSWORD</bdi> ตั้งรหัสใหม่อย่างน้อย 16 ตัวอักษร บันทึกและรอให้สถานะกลับเป็น Live</p>
+        <p>เครื่องแบบ Free อาจสูญเสียข้อมูลพอร์ตเมื่อเริ่มระบบใหม่</p>
+      </div>
+      <noscript>กรุณาเปิด JavaScript เพื่อเข้าสู่ระบบ</noscript>
+    </section>
+  </main>
+  <footer><span>PulseTrade</span><span>สำหรับฝึกเทรดด้วยเงินจำลองเท่านั้น</span></footer>
+</body>
+</html>

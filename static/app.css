@@ -462,3 +462,7 @@ select{cursor:pointer;color:var(--white);min-width:145px;font-size:14px}
 .transfers{display:flex;gap:10px;margin:16px 0 6px}
 .transfers .subtle{display:flex;align-items:center;justify-content:center;flex:1;font-size:13px;height:38px;padding:0 8px}
 #body .transferNote{font-size:12px;text-align:center}
+#logout{margin-left:-8px}
+#logout:hover{color:var(--red)}
+@media(max-width:1060px){#logout{margin-left:-4px}.rightTools:has(#logout:not([hidden])) .feed span{display:none}}
+@media(max-width:405px){.rightTools:has(#logout:not([hidden])) .feed{display:none}.rightTools:has(#logout:not([hidden])){gap:4px}#logout{margin-left:0}}

@@ -35,26 +35,28 @@ class Portability(unittest.IsolatedAsyncioTestCase):
             Snapshot.model_validate(data)
 
     async def test_login_and_recovery(self):
-        auth = ('pulse','test-for-local-use-only')
+        password = 'test-for-local-use-only'
         temp = tempfile.TemporaryDirectory(dir=app.ROOT)
         self.addCleanup(temp.cleanup)
         f = Path(temp.name)/'paper.json'
         local = sample()
-        with patch.object(app,'PASSWORD',auth[1]), patch.object(app,'account',local), patch.object(app,'FILE',f):
+        with patch.object(app,'PASSWORD',password), patch.object(app,'sessions',app.Sessions()), patch.object(app,'account',local), patch.object(app,'FILE',f):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app.app),base_url='http://test') as client:
                 self.assertEqual((await client.get('/healthz')).status_code,200)
-                for route in ['/','/api/backup','/api/state']:
+                for route in ['/api/backup','/api/state']:
                     self.assertEqual((await client.get(route)).status_code,401)
-                r = await client.get('/api/backup',auth=auth)
+                self.assertEqual((await client.post('/api/login',json={'password':password},
+                                                   headers={'X-Pulse':'paper'})).status_code,200)
+                r = await client.get('/api/backup')
                 self.assertEqual(r.status_code,200)
                 self.assertIn('attachment',r.headers['content-disposition'])
-                self.assertNotIn(auth[1],r.text)
+                self.assertNotIn(password,r.text)
                 data = r.json()
                 async def restore():
-                    return await client.post('/api/restore',auth=auth,json=data,headers={'X-Pulse':'paper'})
+                    return await client.post('/api/restore',json=data,headers={'X-Pulse':'paper'})
                 self.assertEqual((await restore()).status_code,409)
                 local.update(initial())
-                self.assertEqual((await client.post('/api/restore',auth=auth,json=data)).status_code,403)
+                self.assertEqual((await client.post('/api/restore',json=data)).status_code,403)
                 data['pos']['pair'] = 'INVALID'
                 self.assertEqual((await restore()).status_code,422)
                 self.assertFalse(f.exists())

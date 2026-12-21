@@ -3,16 +3,15 @@ from contextlib import asynccontextmanager, suppress
 from copy import deepcopy
 import json
 import os
-import secrets
 from pathlib import Path
 import time
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from fastapi.security import HTTPBasic
+from access import COOKIE, PUBLIC, SIGN_IN, Credentials, Sessions
 from portable import Settings, Snapshot, snapshot
 from markets import Market
 from strategy import (PAIRS, FRAMES, FEE, SLIP, MAX_AGE, BUY, SELL, START, initial, tick, enter,
@@ -22,7 +21,7 @@ ROOT = Path(__file__).resolve().parent
 FILE = Path(os.getenv('PULSE_FILE', ROOT/'state'/'paper.json'))
 PASSWORD = os.getenv('PULSE_PASSWORD','')
 HOSTED = any(os.getenv(k) for k in ('PULSE_DEPLOYED','RENDER','RAILWAY_ENVIRONMENT_ID'))
-basic = HTTPBasic(auto_error=False)
+sessions = Sessions()
 market = Market()
 account = initial()
 
@@ -47,10 +46,10 @@ def process():
 
 @asynccontextmanager
 async def life(app):
-    if HOSTED and len(PASSWORD) < 16:
-        raise RuntimeError('Set PULSE_PASSWORD to a private random password of 16+ ASCII characters.')
-    if PASSWORD and (not PASSWORD.isascii() or not PASSWORD.isprintable()):
-        raise RuntimeError('PULSE_PASSWORD must contain printable ASCII only.')
+    if HOSTED and len(PASSWORD.strip()) < 16:
+        raise RuntimeError('Set PULSE_PASSWORD to a private random password of 16+ characters.')
+    if PASSWORD and (not PASSWORD.isprintable() or len(PASSWORD)>1024):
+        raise RuntimeError('PULSE_PASSWORD must contain printable characters only (max 1024).')
     if FILE.exists():
         account.update(json.loads(FILE.read_text(encoding='utf8')))
     if account['bot']:
@@ -69,26 +68,56 @@ app = FastAPI(lifespan=life,docs_url=None,redoc_url=None,openapi_url=None)
 
 @app.middleware('http')
 async def guard(request:Request, call_next):
-    if PASSWORD and request.url.path != '/healthz':
-        try:
-            credentials = await basic(request)
-        except HTTPException:
-            credentials = None
-        if (not credentials or credentials.username != 'pulse' or
-                not secrets.compare_digest(credentials.password, PASSWORD)):
-            return JSONResponse({'detail':'Login required'},401,
-                                headers={'WWW-Authenticate':'Basic realm="PulseTrade"', 'Cache-Control':'no-store'})
+    path = request.url.path
     if request.method=='POST' and (request.headers.get('X-Pulse')!='paper' or
                                    request.headers.get('sec-fetch-site')=='cross-site'):
-        return JSONResponse({'detail':'ใช้หน้าต่างเว็บส่วนตัวเพื่อส่งคำสั่ง'},403)
-    res = await call_next(request)
+        res = JSONResponse({'detail':'โปรดเปิดเว็บไซต์โดยตรงแล้วลองอีกครั้ง'},403)
+    elif PASSWORD and path not in PUBLIC and not sessions.allows(request):
+        if request.method in ('GET','HEAD') and path in SIGN_IN:
+            res = FileResponse(ROOT/'static'/'login.html', media_type='text/html')
+        elif path.startswith('/api/'):
+            res = JSONResponse({'detail':'กรุณาเข้าสู่ระบบอีกครั้ง'},401)
+        else:
+            res = RedirectResponse('/login',status_code=303)
+    elif path in ('/login','/login.html'):
+        res = RedirectResponse('/',status_code=303)
+    else:
+        res = await call_next(request)
     if PASSWORD:
         res.headers['X-Frame-Options']='DENY'
-    if request.url.path.startswith('/api') or PASSWORD:
+        res.headers['Content-Security-Policy']=(
+            "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        )
+    if path.startswith('/api') or PASSWORD:
         res.headers['Cache-Control']='no-store'
     res.headers['X-Content-Type-Options']='nosniff'
     res.headers['Referrer-Policy']='no-referrer'
     return res
+
+
+@app.post('/api/login')
+async def login(request:Request):
+    # Avoid putting invalid password data into framework validation responses.
+    try:
+        data = Credentials.model_validate_json(await request.body())
+        data.password.get_secret_value().encode()
+    except ValueError:
+        raise HTTPException(400,'กรุณาตรวจสอบรหัสผ่านแล้วลองอีกครั้ง') from None
+    return sessions.create(request,data,PASSWORD,HOSTED or request.url.scheme=='https')
+
+
+@app.get('/api/session')
+async def session():
+    return {'authenticated':bool(PASSWORD)}
+
+
+@app.post('/api/logout')
+async def logout(request:Request):
+    sessions.revoke(request)
+    response = JSONResponse({'ok':True})
+    response.delete_cookie(COOKIE,path='/',secure=HOSTED or request.url.scheme=='https',httponly=True)
+    return response
 
 
 class Order(BaseModel):
@@ -147,7 +176,7 @@ async def state(pair:str='BTC', frame:str='5m', rev:int=0):
     data = market.series.get((pair,frame),{})
     q = market.quotes.get(pair)
     now = time.time()
-    return dict(now=now, quotes=market.quotes, sparks=market.sparks, account=portfolio(now),
+    return dict(now=now, canLogout=bool(PASSWORD), quotes=market.quotes, sparks=market.sparks, account=portfolio(now),
                 signal=market.analysis(pair,frame), revision=data.get('revision',0),
                 bars=data.get('bars') if rev!=data.get('revision') else None,
                 plan=position(pair,frame,q['ask'],now,account['config'],'bot') if q else None,
@@ -157,7 +186,9 @@ async def state(pair:str='BTC', frame:str='5m', rev:int=0):
 @app.get('/api/news')
 async def news():
     market.active=time.time()
-    return dict(time=market.news_time, items=market.news)
+    return dict(time=market.news_time, items=market.news,
+                delayed=bool(market.last.get('news') and not market.news or
+                             market.news_time and time.time()-market.news_time>600))
 
 
 @app.post('/api/action')

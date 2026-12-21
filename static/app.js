@@ -3,7 +3,7 @@ import {chart,redraw,reset,zoom} from './chart.js'
 
 const pairs=Object.keys(tokens)
 let pair='BTC',frame='5m',page='trade',tab='open',rev=0,server=null,offset=0,
-    stateTask=0, pollTimer, toastTimer, filter='ทุกข่าว', stories=[], newsTimer,
+    stateTask=0, pollTimer, toastTimer, filter='ทุกข่าว', stories=[], newsDelayed=false, newsTimer,
     confirmData=null,backResult=null, busy=false, offline=false
 const modal=$('modal')
 const reason={target:'ทำกำไร',stop:'ตัดขาดทุน',manual:'ปิดเอง',limit:'ขาดทุนรายวัน',signal:'สัญญาณขาย',timeout:'ครบ 5 แท่ง',end:'จบการทดสอบ'}
@@ -33,6 +33,10 @@ function toast(message){
 async function api(path,body){
   const r=await fetch('/api/'+path,{signal:AbortSignal.timeout(12000),cache:'no-store',...(body?{method:'POST',
     headers:{'Content-Type':'application/json','X-Pulse':'paper'},body:JSON.stringify(body)}:{})})
+  if(r.status===401){
+    location.replace('/login?expired=1')
+    throw Error('กรุณาเข้าสู่ระบบอีกครั้ง')
+  }
   const d=await r.json()
   if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'กรุณาตรวจสอบข้อมูลที่ใส่')
   return d
@@ -108,6 +112,7 @@ function render(){
   $('verdict').className='verdict '+(s?sides[s.side][1]:'')
   for(const k of ['entry','tp','sl'])text(k,val(plan?.[k]))
   if(!server)return
+  $('logout').hidden=!server.canLogout
   const a=server.account,c=a.config,bot=a.bot
   text('tpPct','+'+pct(c.tp));text('slPct','−'+pct(c.sl))
   text('balance',fmt(a.equity))
@@ -353,17 +358,18 @@ function renderNews(){
   const list=stories.filter(s=>filter==='ทุกข่าว'||s.coins.includes(filter))
   html('headlines',list.length?list.map(s=>`<a class="story" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">
     <span class="newsIcon">${s.coins.length?coin(s.coins[0]):icon('Newspaper')}</span>
-    <div><div class="storyByline">CoinDesk <span>·</span> ${time(s.time,'full')} น. <span class="${color(s.tone)}">${s.tone>0?'เชิงบวก':s.tone<0?'เชิงลบ':'เป็นกลาง'}</span></div>
-    <h3>${esc(s.title)}</h3></div>${icon('ExternalLink')}</a>`).join(''):empty(stories.length?'ยังไม่มีข่าวของเหรียญนี้':'กำลังรอข่าวจาก CoinDesk','Newspaper'))
+    <div><div class="storyByline">${esc(s.source)} <span>·</span> ${time(s.time,'full')} น. <span class="${color(s.tone)}">${s.tone>0?'เชิงบวก':s.tone<0?'เชิงลบ':'เป็นกลาง'}</span></div>
+    <h3>${esc(s.title)}</h3></div>${icon('ExternalLink')}</a>`).join(''):empty(stories.length?'ยังไม่มีข่าวของเหรียญนี้':newsDelayed?'ข่าวยังไม่พร้อม ระบบจะตรวจสอบอีกครั้งในไม่กี่นาที':'กำลังโหลดข่าวตลาด…','Newspaper'))
 }
 async function getNews(manual=false){
   try{
     const d=await api('news')
     stories=d.items
-    text('newsTime',(d.time?'ข้อมูลจาก CoinDesk เมื่อ '+time(d.time,'full')+' น.':'รอเชื่อมต่อ CoinDesk')+' · ประเมินโทนจากคำในหัวข้อเท่านั้น ไม่มีผลต่อคำสั่งของบอท')
+    newsDelayed=d.delayed
+    text('newsTime',(d.time?(d.delayed?'ข่าวที่บันทึกไว้จาก ':'ข้อมูลจาก ')+stories[0].source+' เมื่อ '+time(d.time,'full')+' น.':d.delayed?'แหล่งข่าวไม่พร้อมใช้งาน':'กำลังโหลดข่าวตลาด…')+' · ประเมินโทนจากคำในหัวข้อเท่านั้น ไม่มีผลต่อคำสั่งของบอท')
     renderNews()
     if(manual)toast('โหลดรายการจากคลังข่าวแล้ว · ระบบตรวจข่าวใหม่ทุก 5 นาที')
-    if(!stories.length&&!manual)setTimeout(()=>{if(page==='news')getNews()},6000)
+    if(!stories.length&&!manual&&!d.delayed)setTimeout(()=>{if(page==='news')getNews()},6000)
   }catch(e){text('newsTime','โหลดข่าวไม่ได้ กรุณาลองอีกครั้ง')}
 }
 function closeMenus(exclude){
@@ -375,7 +381,21 @@ function expand(){
   $('expand').title=active?'ย่อกราฟ':'ขยายกราฟ'
   redraw()
 }
+async function logout(){
+  $('logout').disabled=true
+  try{
+    clearTimeout(pollTimer)
+    ++stateTask
+    await api('logout',{})
+    location.replace('/login')
+  }catch{
+    $('logout').disabled=false
+    toast('ออกจากระบบไม่ได้ โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง')
+    poll()
+  }
+}
 const actions={
+  logout,
   settings,wallet,importFile,analysis,run,restore:reset,expand,in:()=>zoom(2),out:()=>zoom(-2),
   auto:()=>{
     if(server.account.bot)return action({action:'stop',pair,frame})
@@ -422,6 +442,7 @@ html('testFrame',frames.map(f=>`<option value="${f}">${label(f)}</option>`).join
 $('testFrame').value=frame
 $('testPair').onchange=$('testFrame').onchange=()=>choose($('testPair').value,$('testFrame').value)
 $('manual').disabled=true
+window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
 window.onhashchange=navigate
 window.addEventListener('online',poll)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})

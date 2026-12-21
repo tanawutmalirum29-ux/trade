@@ -14,26 +14,32 @@ from strategy import FRAMES, PAIRS, features, signal
 
 log = logging.getLogger(__name__)
 BASE = 'https://data-api.binance.vision/api/v3/'
-RSS = 'https://www.coindesk.com/arc/outboundfeeds/rss/'
+FEEDS = {
+    'CoinDesk': ('https://www.coindesk.com/arc/outboundfeeds/rss/', ('www.coindesk.com','coindesk.com')),
+    'Decrypt': ('https://decrypt.co/feed', ('decrypt.co','www.decrypt.co')),
+}
 
 
-def parse_news(raw):
+def parse_news(raw, source='CoinDesk'):
     items = []
     for item in ET.fromstring(raw).findall('./channel/item'):
         url = item.findtext('link', '').strip()
-        if urlparse(url).hostname not in ('www.coindesk.com','coindesk.com') or not url.startswith('https://'):
+        if urlparse(url).hostname not in FEEDS[source][1] or not url.startswith('https://'):
             continue
         title = item.findtext('title', '').strip()
         if not title:
             continue
-        when = parsedate_to_datetime(item.findtext('pubDate')).timestamp()
+        try:
+            when = parsedate_to_datetime(item.findtext('pubDate','')).timestamp()
+        except (ValueError, TypeError, OverflowError):
+            continue
         words = set(re.findall('[a-z]+', title.lower()))
         positive = {'surge','surges','rally','rallies','jumps','soars','gain','gains','bullish','rises','inflows','approval','rebounds','climbs','breakout','record'}
         negative = {'hack','hacked','exploit','crash','falls','drops','bearish','selloff','outflows','plunges','slips','loss','losses','fraud','slides','ban','tumbles','dips'}
         tone = len(words & positive)-len(words & negative)
         coins = [k for k,name in zip(PAIRS,('bitcoin','ethereum','solana','binance','ripple'))
                  if k.lower() in words or name in words]
-        items.append(dict(title=title, url=url, time=when, coins=coins, tone=tone))
+        items.append(dict(title=title, source=source, url=url, time=when, coins=coins, tone=tone))
     return sorted(items,key=lambda x:-x['time'])[:30]
 
 
@@ -45,6 +51,7 @@ class Market:
         self.sparks = {}
         self.news = []
         self.news_time = 0
+        self.news_retry = {}
         self.wanted = {}
         self.running = set()
         self.last = {}
@@ -107,11 +114,29 @@ class Market:
             self.sparks[pair] = [b[4] for b in bars[-96:]]
 
     async def headlines(self):
-        r = await self.client.get(RSS,follow_redirects=True)
-        r.raise_for_status()
-        items = parse_news(r.content)
-        if items:
-            self.news, self.news_time = items, time.time()
+        for source, (url, _) in FEEDS.items():
+            now = time.time()
+            if now < self.news_retry.get(source,0):
+                continue
+            try:
+                r = await self.client.get(url,follow_redirects=True)
+                if r.status_code == 429:
+                    retry = r.headers.get('retry-after','')
+                    try:
+                        wait = int(retry) if retry.isdigit() else parsedate_to_datetime(retry).timestamp() - now
+                    except (ValueError, TypeError, OverflowError):
+                        wait = 900
+                    self.news_retry[source] = now + max(300,wait)
+                    log.info('%s news temporarily rate limited',source)
+                    continue
+                r.raise_for_status()
+                items = parse_news(r.content,source)
+                if items:
+                    self.news, self.news_time = items, time.time()
+                    return
+            except (httpx.HTTPError,ET.ParseError,ValueError):
+                log.info('%s feed unavailable',source)
+            self.news_retry[source] = now + 300
 
     async def update(self, key):
         try:
@@ -137,7 +162,7 @@ class Market:
                     if item:
                         self.watch(item['pair'],item['frame'])
                 if now-self.active<60:
-                    jobs = {'ticker':2.5,'news':300 if self.news else 45}
+                    jobs = {'ticker':2.5,'news':300}
                     jobs.update({(p,'15m'):180 if p in self.sparks else 12 for p in PAIRS})
                     for key, when in self.wanted.items():
                         if now-when<45:
