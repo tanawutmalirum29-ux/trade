@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0e15">
+  <title>PulseTrade — เทรดจำลอง</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="preload" href="/fonts/thai.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="top"><div class="shell header">
+    <a class="brand" href="#trade"><img src="/logo.svg" alt="">Pulse<span>Trade</span></a>
+    <nav>
+      <a href="#trade" data-page="trade"><i data-icon="ChartCandlestick"></i>กระดานเทรด</a>
+      <a href="#test" data-page="test"><i data-icon="FlaskConical"></i>ทดสอบย้อนหลัง</a>
+      <a href="#news" data-page="news"><i data-icon="Newspaper"></i>ข่าวตลาด</a>
+    </nav>
+    <div class="rightTools">
+      <div id="feed" class="feed"><b class="dot"></b><span>กำลังเชื่อมต่อ</span></div>
+      <button class="wallet" data-click="wallet"><i data-icon="Wallet"></i><span id="balance">—</span><small>USDT</small><span class="tag">จำลอง</span></button>
+      <button class="iconBtn" aria-label="การตั้งค่า" title="การตั้งค่า" data-click="settings"><i data-icon="Settings"></i></button>
+    </div>
+  </div></header>
+  <main class="shell">
+    <div id="warning" hidden></div>
+    <section id="trade">
+      <div id="markets" aria-label="ตลาด Spot"></div>
+      <div class="workspace">
+        <div class="left">
+          <section id="chartPanel" class="card">
+            <div class="summary">
+              <div class="anchor"><button id="chosen" data-menu="pairs" aria-label="เลือกคู่เทรด"></button><div id="pairs" class="menu" hidden></div></div>
+              <div class="last"><strong id="price">—</strong><span id="change">—</span></div>
+              <div class="stats">
+                <div>สูงสุด 24 ชม.<strong id="high">—</strong></div>
+                <div>ต่ำสุด 24 ชม.<strong id="low">—</strong></div>
+                <div>ปริมาณ 24 ชม. (USDT)<strong id="volume">—</strong></div>
+              </div>
+            </div>
+            <div class="toolbar">
+              <div id="frames"></div>
+              <div class="anchor">
+                <button id="styleBtn" data-menu="styleMenu" aria-label="รูปแบบกราฟ"></button>
+                <div id="styleMenu" class="menu" hidden></div>
+              </div>
+              <div class="anchor">
+                <button id="indBtn" data-menu="indMenu" aria-label="อินดิเคเตอร์"><i data-icon="ChartNoAxesCombined"></i><span>อินดิเคเตอร์</span></button>
+                <div id="indMenu" class="menu" hidden></div>
+              </div>
+              <div class="push"></div>
+              <button class="iconBtn" title="คืนค่ากราฟ" aria-label="คืนค่ากราฟ" data-click="restore"><i data-icon="RotateCcw"></i></button>
+              <button class="iconBtn" title="ขยายกราฟ" aria-label="ขยายกราฟ" id="expand" data-click="expand"><i data-icon="Maximize"></i></button>
+            </div>
+            <div id="plot">
+              <canvas id="chart" role="img" aria-label="กราฟราคาและปริมาณการซื้อขาย"></canvas>
+              <div id="plotLegend"></div>
+              <div id="emptyChart">กำลังโหลดข้อมูลตลาด…</div>
+              <div class="zoom"><button data-click="out" aria-label="ย่อ"><i data-icon="Minus"></i></button><button data-click="in" aria-label="ขยาย"><i data-icon="Plus"></i></button></div>
+            </div>
+          </section>
+          <section class="card orders">
+            <div class="bar">
+              <div id="tabs">
+                <button data-tab="open" class="active">สถานะที่เปิด <b id="count">0</b></button>
+                <button data-tab="history">ประวัติการเทรด</button>
+                <button data-tab="log">บันทึกบอท</button>
+              </div>
+              <button id="manual" class="outline" data-click="buy"><i data-icon="Plus"></i>ซื้อจำลอง</button>
+            </div>
+            <div id="ledger"></div>
+          </section>
+        </div>
+        <aside>
+          <section class="card ai">
+            <div class="cardHead">
+              <h2><i data-icon="Sparkles"></i>สัญญาณ AI</h2>
+              <button class="iconBtn info" data-click="analysis" aria-label="ข้อมูลคะแนน"><i data-icon="Info"></i></button>
+              <span class="badge" id="frameLabel">5m</span>
+            </div>
+            <div class="gauge">
+              <div id="dial"></div>
+              <div class="readout"><strong id="score">—</strong><small>/ 100</small></div>
+              <div class="verdict" id="verdict">วิเคราะห์</div>
+              <span class="sellLabel">ขาย</span><span class="buyLabel">ซื้อ</span>
+            </div>
+            <div class="levels">
+              <div><i data-icon="Crosshair"></i>จุดเข้าอ้างอิง<strong id="entry">—</strong></div>
+              <div><i data-icon="Target"></i>ทำกำไร (TP)<small id="tpPct"></small><strong id="tp">—</strong></div>
+              <div><i data-icon="Shield"></i>ตัดขาดทุน (SL)<small id="slPct"></small><strong id="sl">—</strong></div>
+            </div>
+            <button class="analysisLink" data-click="analysis">ดูรายละเอียดการวิเคราะห์<i data-icon="ArrowRight"></i></button>
+          </section>
+          <section class="card bot">
+            <div class="cardHead">
+              <h2><i data-icon="Bot"></i>เทรดอัตโนมัติ</h2>
+              <span id="botState" class="status"><b class="dot"></b>ปิดอยู่</span>
+              <button class="iconBtn" title="ตั้งค่าบอท" aria-label="ตั้งค่าบอท" data-click="settings"><i data-icon="Settings2"></i></button>
+            </div>
+            <div class="botDetails">
+              <div>คู่เทรด / เวลา<strong id="botPair">—</strong></div>
+              <div>เงินต่อออเดอร์<strong id="amount">—</strong></div>
+              <div>ขาดทุนสูงสุดต่อวัน<strong id="limit">—</strong></div>
+            </div>
+            <button class="primary" id="auto" data-click="auto" disabled>เปิดบอทเทรด</button>
+          </section>
+        </aside>
+      </div>
+    </section>
+    <section id="test" class="page" hidden>
+      <div class="pageTitle"><div><h1>ทดสอบย้อนหลัง</h1><p>ดูผลของกลยุทธ์ AI Scalping ด้วยแท่งราคาที่ปิดแล้ว 300 แท่งล่าสุด</p></div>
+        <button class="subtle" data-click="settings"><i data-icon="Settings2"></i>ตั้งค่ากลยุทธ์</button></div>
+      <div class="card testControls">
+        <label>คู่เทรด<select aria-label="คู่เทรด" id="testPair"></select></label>
+        <label>ช่วงเวลา<select aria-label="ช่วงเวลา" id="testFrame"></select></label>
+        <div id="params"></div>
+        <button class="primary" data-click="run" id="run"><i data-icon="Play"></i>เริ่มทดสอบ</button>
+      </div>
+      <div id="results"></div>
+    </section>
+    <section id="news" class="page" hidden>
+      <div class="pageTitle"><div><h1>ข่าวตลาด</h1><p id="newsTime">กำลังเชื่อมต่อ CoinDesk…</p></div>
+        <button class="subtle" data-click="news"><i data-icon="RefreshCw"></i>โหลดใหม่</button></div>
+      <div id="filters"></div>
+      <div id="headlines"></div>
+    </section>
+    <footer><span><i data-icon="Radio"></i> Binance Spot &nbsp;·&nbsp; <span id="clock">—</span> (UTC+7)</span><span>การซื้อขายทั้งหมดใช้เงินจำลองเท่านั้น</span></footer>
+  </main>
+  <dialog id="modal" aria-labelledby="modalTitle">
+    <div class="modalHead"><h2 id="modalTitle"></h2><button class="iconBtn" aria-label="ปิดหน้าต่าง" data-click="dismiss"><i data-icon="X"></i></button></div>
+    <div id="body"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

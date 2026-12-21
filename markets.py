@@ -1,0 +1,160 @@
+"""Read-only public data. No exchange account credentials or order APIs."""
+import asyncio
+from email.utils import parsedate_to_datetime
+import json
+import logging
+import math
+import re
+import time
+from urllib.parse import urlparse
+import xml.etree.ElementTree as ET
+import httpx
+
+from strategy import FRAMES, PAIRS, features, signal
+
+log = logging.getLogger(__name__)
+BASE = 'https://data-api.binance.vision/api/v3/'
+RSS = 'https://www.coindesk.com/arc/outboundfeeds/rss/'
+
+
+def parse_news(raw):
+    items = []
+    for item in ET.fromstring(raw).findall('./channel/item'):
+        url = item.findtext('link', '').strip()
+        if urlparse(url).hostname not in ('www.coindesk.com','coindesk.com') or not url.startswith('https://'):
+            continue
+        title = item.findtext('title', '').strip()
+        if not title:
+            continue
+        when = parsedate_to_datetime(item.findtext('pubDate')).timestamp()
+        words = set(re.findall('[a-z]+', title.lower()))
+        positive = {'surge','surges','rally','rallies','jumps','soars','gain','gains','bullish','rises','inflows','approval','rebounds','climbs','breakout','record'}
+        negative = {'hack','hacked','exploit','crash','falls','drops','bearish','selloff','outflows','plunges','slips','loss','losses','fraud','slides','ban','tumbles','dips'}
+        tone = len(words & positive)-len(words & negative)
+        coins = [k for k,name in zip(PAIRS,('bitcoin','ethereum','solana','binance','ripple'))
+                 if k.lower() in words or name in words]
+        items.append(dict(title=title, url=url, time=when, coins=coins, tone=tone))
+    return sorted(items,key=lambda x:-x['time'])[:30]
+
+
+class Market:
+    def __init__(self):
+        self.client = httpx.AsyncClient(timeout=10)
+        self.quotes = {}
+        self.series = {}
+        self.sparks = {}
+        self.news = []
+        self.news_time = 0
+        self.wanted = {}
+        self.running = set()
+        self.last = {}
+        self.cooldown = 0
+        self.active = time.time()
+
+    def watch(self, pair, frame):
+        self.active = self.wanted[pair, frame] = time.time()
+
+    def analysis(self, pair, frame):
+        data = self.series.get((pair,frame))
+        if data and data['bars'][-1][0] == int(time.time()//FRAMES[frame])*FRAMES[frame]:
+            return data['signal']
+
+    async def query(self, route, params):
+        r = await self.client.get(BASE + route, params=params)
+        if r.status_code in (429,418):
+            self.cooldown = time.time()+int(r.headers.get('retry-after', 120))
+        r.raise_for_status()
+        return r.json()
+
+    async def prices(self):
+        names = json.dumps([p+'USDT' for p in PAIRS], separators=(',',':'))
+        data = await self.query('ticker/24hr', {'symbols':names})
+        for row in data:
+            pair = row['symbol'].removesuffix('USDT')
+            q = dict(time=row['closeTime']/1000, bid=float(row['bidPrice']), ask=float(row['askPrice']),
+                     price=float(row['lastPrice']), high=float(row['highPrice']), low=float(row['lowPrice']),
+                     volume=float(row['quoteVolume']), change=float(row['priceChangePercent']))
+            if (pair in PAIRS and all(math.isfinite(n) for n in q.values()) and
+                q['ask'] >= q['bid'] > 0 and q['price']>0 and
+                self.quotes.get(pair,{}).get('time',0) < q['time'] <= time.time()+3):
+                self.quotes[pair] = q
+
+    async def history(self,key):
+        pair, frame = key
+        prev = self.series.get(key)
+        step = FRAMES[frame]
+        latest = int(time.time()//step)*step
+        if prev and latest - prev['bars'][-1][0] < 4*step:
+            limit = 6
+        else:
+            limit = 720
+        data = await self.query('klines', dict(symbol=pair+'USDT', interval=frame, limit=limit))
+        bars = [[v[0]//1000,*map(float,v[1:6])] for v in data]
+        if prev:
+            if bars[-1][0] < prev['bars'][-1][0]:
+                return
+            bars = ([b for b in prev['bars'] if b[0]<bars[0][0]] + bars)[-720:]
+        if len(bars)<680 or any(b[0]-a[0]!=step for a,b in zip(bars,bars[1:])):
+            raise ValueError('Incomplete history')
+        if not prev or prev['bars'][-1][0] != bars[-1][0]:
+            fs = features(bars[:-1])
+            model = signal(fs,len(fs)-1)
+            model['asof'] = bars[-1][0]
+        else:
+            model = prev['signal']
+        self.series[key] = dict(bars=bars,signal=model,revision=time.time_ns()//1000000)
+        if frame=='15m':
+            self.sparks[pair] = [b[4] for b in bars[-96:]]
+
+    async def headlines(self):
+        r = await self.client.get(RSS,follow_redirects=True)
+        r.raise_for_status()
+        items = parse_news(r.content)
+        if items:
+            self.news, self.news_time = items, time.time()
+
+    async def update(self, key):
+        try:
+            if key=='ticker':
+                await self.prices()
+            elif key=='news':
+                await self.headlines()
+            else:
+                await self.history(key)
+        except Exception as e:
+            log.warning('Public feed %s: %s',key,e)
+        finally:
+            self.last[key] = time.time()
+            self.running.remove(key)
+
+    async def loop(self, account, process):
+        tasks = set()
+        self.watch('BTC','5m')
+        try:
+            while True:
+                now = time.time()
+                for item in (account['bot'], account['pos']):
+                    if item:
+                        self.watch(item['pair'],item['frame'])
+                if now-self.active<60:
+                    jobs = {'ticker':2.5,'news':300 if self.news else 45}
+                    jobs.update({(p,'15m'):180 if p in self.sparks else 12 for p in PAIRS})
+                    for key, when in self.wanted.items():
+                        if now-when<45:
+                            step = FRAMES[key[1]]
+                            jobs[key] = 20 if self.analysis(*key) and now%step>4 else 3
+                    for key, delay in jobs.items():
+                        if key!='news' and now<self.cooldown:
+                            continue
+                        if key not in self.running and now-self.last.get(key,0)>delay:
+                            self.running.add(key)
+                            task = asyncio.create_task(self.update(key))
+                            tasks.add(task)
+                            task.add_done_callback(tasks.discard)
+                    process()
+                await asyncio.sleep(.5)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks,return_exceptions=True)
+            await self.client.aclose()

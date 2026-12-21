@@ -1,0 +1,6 @@
+state/
+__pycache__/
+.venv/
+.env
+.env.*
+PulseTrade-*.json
