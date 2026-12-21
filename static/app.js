@@ -26,6 +26,10 @@ function html(id,content){
 const text=(id,value)=>{const node=$(id);contentCache.delete(node);if(node.textContent!==String(value))node.textContent=value}
 let paperFrame=frame,guideFrameTimer
 const guide=createGuide({show,toast,now,text,html,refresh:()=>choose(pair,guide.prefs.frame,true)})
+const iq=()=>page==='guide'&&guide.prefs.source!=='binance'
+const supported=p=>!(iq()&&guide.prefs.source==='crypto'&&p==='BNB')
+const currency=()=>iq()?'USD':'USDT'
+$('guideSource').onchange=e=>guide.changeSource(e.target.value)
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const empty=(msg,i='Inbox')=>`<div class="empty">${icon(i)}${msg}</div>`
 const row=(k,v,cl='')=>`<div class="row"><span>${k}</span><strong class="${cl}">${v}</strong></div>`
@@ -48,8 +52,22 @@ async function api(path,body){
   return d
 }
 function choose(p,f,reload=false){
+  if(!supported(p))p='BTC'
   if(reload||p!==pair||f!==frame){
     pair=p;frame=f;rev=0
+    chart.iq=iq()
+    chart.quote=null
+    text('emptyChart',chart.iq?'กำลังรับราคาจาก IQ Option…':'กำลังโหลดข้อมูลตลาด…')
+    document.body.classList.toggle('iq',chart.iq)
+    $('markets').classList.toggle('four',!supported('BNB'))
+    $('markets').setAttribute('aria-label',chart.iq?'ตลาด IQ Option':'ตลาด Spot')
+    $('chart').setAttribute('aria-label',chart.iq?'กราฟราคากลางจาก Bid และ Ask ของ IQ Option':'กราฟราคาและปริมาณการซื้อขาย')
+    $('guideSource').value=guide.prefs.source
+    text('venue',chart.iq?'IQ Option · ราคาสาธารณะ':'Binance Spot')
+    text('countdownLabel',chart.iq?'ปิดแท่งใน ≈':'ปิดแท่งใน')
+    text('guideNote',chart.iq?'ราคา IQ สาธารณะ · เวลาแท่งโดยประมาณ · ไม่ใช้กับ OTC':'ราคา Binance อาจต่างจาก IQ Option · ไม่ใช้กับ OTC')
+    text('footerNote',page!=='guide'?'การซื้อขายทั้งหมดใช้เงินจำลองเท่านั้น':chart.iq?
+      'ราคาและเวลาอาจต่างจากแอป · ไม่เชื่อมบัญชี IQ Option':'เทียบเวลาแท่งด้วยตนเอง · ไม่เชื่อมบัญชี IQ Option')
     chart.bars=[];chart.levels=[];chart.pair=p;chart.frame=f;reset()
     guide.reset()
     if(page==='guide'||reload){server=null;offline=false}
@@ -76,10 +94,9 @@ function navigate(){
     modal.close()
     if($('chartPanel').classList.contains('full'))expand()
     document.body.classList.toggle('guiding',guiding)
-    for(const id of ['align','guideChecks','guidePanel'])$(id).hidden=!guiding
+    for(const id of ['align','guideChecks','guidePanel','guideSource'])$(id).hidden=!guiding
     $('paperActive').hidden=true
     $('botPill').hidden=true
-    text('footerNote',guiding?'เทียบเวลาแท่งด้วยตนเอง · ไม่เชื่อมบัญชี IQ Option':'การซื้อขายทั้งหมดใช้เงินจำลองเท่านั้น')
     clearInterval(guideFrameTimer)
     if(guiding){
       paperFrame=frame
@@ -97,31 +114,45 @@ function navigate(){
   if(page==='news')renderNews()
 }
 function menus(){
-  html('chosen',`${coin(pair)}<span><b>${pair}/USDT ${icon('ChevronDown')}</b><small>${tokens[pair]} <em>·</em> Spot</small></span>`)
-  html('pairs',pairs.map(p=>`<button data-pair="${p}">${coin(p)}${p}/USDT ${pair===p?icon('Check'):''}</button>`).join(''))
+  const name=iq()?esc(server?.quotes[pair]?.name??$('guideSource').selectedOptions[0].textContent):tokens[pair]+' <em>·</em> Spot'
+  html('chosen',`${coin(pair)}<span><b>${pair}/${currency()} ${icon('ChevronDown')}</b><small>${name}</small></span>`)
+  html('pairs',pairs.filter(supported).map(p=>`<button data-pair="${p}">${coin(p)}${p}/${currency()} ${pair===p?icon('Check'):''}</button>`).join(''))
   html('frames',(page==='guide'?guideFrames:frames).map(f=>`<button data-frame="${f}" class="${frame===f?'active':''}">${label(f)}</button>`).join(''))
   const styles={candles:['ChartCandlestick','แท่งเทียน'],area:['ChartArea','กราฟพื้นที่']}
   html('styleBtn',icon(styles[chart.style][0])+icon('ChevronDown'))
   html('styleMenu',Object.keys(styles).map(s=>`<button data-style="${s}">${icon(styles[s][0])}${styles[s][1]}${s===chart.style?icon('Check'):''}</button>`).join(''))
-  html('indMenu',[['fast','EMA 9','#f9b74c'],['slow','EMA 21','#ab8afa'],['vol','Volume','#27d3b9']].map(([k,s,c])=>`<button data-ind="${k}"><b class="dot" style="color:${c}"></b>${s}${chart[k]?icon('Check'):''}</button>`).join(''))
+  html('indMenu',[['fast','EMA 9','#f9b74c'],['slow','EMA 21','#ab8afa'],['vol','Volume','#27d3b9']].filter(([k])=>!iq()||k!=='vol').map(([k,s,c])=>`<button data-ind="${k}"><b class="dot" style="color:${c}"></b>${s}${chart[k]?icon('Check'):''}</button>`).join(''))
 }
 function render(){
   menus()
   for(const p of pairs){
     const q=server?.quotes[p],change=q?.change
     const el=$('market'+p)
+    el.hidden=!supported(p)
+    el.setAttribute('aria-label',p+'/'+currency())
     el.classList.toggle('active',p===pair)
     el.setAttribute('aria-pressed',p===pair)
-    html(el.id,`<span class="coinTop"><span>${coin(p)}${p}<span class="quote">/USDT</span></span>
-      <span class="marketPercent ${color(change)}">${q?icon(change<0?'ArrowDownRight':'ArrowUpRight')+signed(change)+'%':'—'}</span></span>
+    html(el.id,`<span class="coinTop"><span>${coin(p)}${p}<span class="quote">/${currency()}</span></span>
+      <span class="marketPercent ${color(change)}">${Number.isFinite(change)?icon(change<0?'ArrowDownRight':'ArrowUpRight')+signed(change)+'%':'—'}</span></span>
       <span class="coinBase"><strong>${val(p===pair?server?.guide?.current[4]??q?.price:q?.price,p)}</strong>${spark(server?.sparks[p],p,change)}</span>`)
   }
   const q=server?.quotes[pair],s=server?.signal,plan=server?.plan
   text('frameLabel',label(frame))
-  text('price',val(server?.guide?.current[4]??q?.price))
-  text('change',q?signed(q.change)+'% (24 ชม.)':'—')
-  $('change').className=color(q?.change)
-  text('high',val(q?.high));text('low',val(q?.low));text('volume',q?unit(q.volume):'—')
+  if(iq()){
+    chart.quote=q
+    const places=digits(pair)+1
+    text('price',fmt(q?.price,places))
+    text('change',q?'ราคากลาง · '+time(q.time,'seconds'):'ราคากลาง')
+    $('change').className=''
+    text('iqAsk',fmt(q?.ask,places))
+    text('iqBid',fmt(q?.bid,places))
+    text('iqSpread',fmt(q?.ask-q?.bid,places))
+  }else{
+    text('price',val(server?.guide?.current[4]??q?.price))
+    text('change',q?signed(q.change)+'% (24 ชม.)':'—')
+    $('change').className=color(q?.change)
+    text('high',val(q?.high));text('low',val(q?.low));text('volume',q?unit(q.volume):'—')
+  }
   if(page!=='guide'&&q && chart.bars.length){
     const bar=chart.bars.at(-1)
     if(q.time>=bar[0] && q.time<bar[0]+(bar[0]-chart.bars.at(-2)[0])){
@@ -167,11 +198,14 @@ function connection(){
   text('clock',time(now(),'seconds'))
   const guiding=page==='guide',g=server?.guide
   const live=guiding?!!g&&!offline&&now()<g.endAt&&g.quoteAt!=null&&now()-g.quoteAt<=server.maxDelay:fresh(pair)
-  const stale=offline||(guiding?!!g&&now()>g.endAt+server.maxDelay:!!server?.quotes[pair]&&!live)
+  const stale=offline||(guiding?server?.unavailable||!!g&&(now()>g.endAt+server.maxDelay||
+    iq()&&now()-g.quoteAt>server.maxDelay):!!server?.quotes[pair]&&!live)
+  document.body.classList.toggle('iqDelayed',!!(iq()&&stale))
   $('feed').classList.toggle('live',live)
   $('feed').classList.toggle('neutral',!!stale)
-  html('feed',`<b class="dot"></b><span>${live?'ข้อมูลสด':stale?'ขาดการเชื่อมต่อ':'กำลังเชื่อมต่อ'}</span>`)
+  html('feed',`<b class="dot"></b><span>${live?(iq()?'รับราคา IQ':'ข้อมูลสด'):stale?'ขาดการเชื่อมต่อ':'กำลังเชื่อมต่อ'}</span>`)
   if(guiding){
+    text('emptyChart',iq()?(stale?'รอเชื่อมต่อ IQ Option อีกครั้ง':'กำลังรับราคาจาก IQ Option…'):'กำลังโหลดข้อมูลตลาด…')
     $('warning').hidden=!stale
     if(stale)text('warning','ข้อมูลล่าช้า · งดเข้าสถานะ')
     guide.draw(server,pair,offline)
@@ -245,17 +279,20 @@ async function poll(){
   clearTimeout(pollTimer)
   const id=++stateTask,guiding=page==='guide'
   try{
-    const {mode,phase}=guide.prefs
-    const route=guiding?'guide?'+new URLSearchParams({pair,rev,frame,mode,phase}):`state?pair=${pair}&frame=${frame}&rev=${rev}`
+    const {mode,phase,source}=guide.prefs
+    const route=guiding?'guide?'+new URLSearchParams({pair,rev,frame,mode,phase,source}):`state?pair=${pair}&frame=${frame}&rev=${rev}`
     const sent=performance.now()
     const data=await api(route)
     if(id!==stateTask)return
     const elapsed=(performance.now()-sent)/1000
     if(guiding&&elapsed>2)throw Error('ข้อมูลมาถึงช้าเกินไป')
+    if(guiding&&((data.source??'binance')!==source||data.guide&&(data.guide.source??'binance')!==source))
+      throw Error('แหล่งราคาไม่ตรงกับที่เลือก')
     offset=data.now+elapsed/2-Date.now()/1000;server=data;offline=false
     if(data.guide){
       const g=data.guide
-      if(g.bars){chart.bars=g.bars;rev=g.asof}
+      chart.step=g.step
+      if(g.bars){chart.bars=g.bars;rev=g.revision??g.asof}
       else if(chart.bars.length)chart.bars[chart.bars.length-1]=g.current
     }
     if(data.bars){chart.bars=data.bars;rev=data.revision}

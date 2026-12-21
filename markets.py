@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 import httpx
 
 from guide import HISTORY, PERIODS, valid_seconds
+from iq import IQFeed
 from strategy import FRAMES, PAIRS, features, signal
 
 log = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ def parse_news(raw, source='CoinDesk'):
 class Market:
     def __init__(self):
         self.client = httpx.AsyncClient(timeout=10)
+        self.iq = IQFeed(self.client)
         self.quotes = {}
         self.series = {}
         self.sparks = {}
@@ -185,6 +187,10 @@ class Market:
                 await self.prices()
             elif key=='news':
                 await self.headlines()
+            elif key=='iq':
+                await self.iq.prices()
+            elif key[0]=='archive':
+                await self.iq.history(*key[1:])
             elif key[1]=='1s':
                 await self.second_history(key[0])
             else:
@@ -206,6 +212,7 @@ class Market:
                         self.watch(item['pair'],item['frame'])
                 if now-self.active<60:
                     jobs = {'ticker':2.5,'news':300}
+                    jobs.update(self.iq.jobs(now))
                     jobs.update({(p,'15m'):180 if p in self.sparks else 12 for p in PAIRS})
                     for (pair, _), when in self.guide_wanted.items():
                         if now-when < 10:
@@ -215,7 +222,7 @@ class Market:
                             step = FRAMES[key[1]]
                             jobs[key] = 20 if self.analysis(*key) and now%step>4 else 3
                     for key, delay in jobs.items():
-                        if key!='news' and now<self.cooldown:
+                        if key not in ('news','iq') and key[0]!='archive' and now<self.cooldown:
                             continue
                         if key not in self.running and now-self.last.get(key,0)>delay:
                             self.running.add(key)

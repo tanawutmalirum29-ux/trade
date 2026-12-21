@@ -22,6 +22,11 @@
     </nav>
     <div class="rightTools">
       <a href="#trade" id="paperActive" hidden>พอร์ตจำลองทำงานอยู่</a>
+      <select id="guideSource" aria-label="เลือกแหล่งราคาและประเภทสัญญา" hidden>
+        <option value="perp">IQ · PerpFuture</option>
+        <option value="crypto">IQ · Crypto</option>
+        <option value="binance">Binance Spot</option>
+      </select>
       <button id="botPill" data-click="monitor" hidden aria-label="ดูการทำงานของบอท"></button>
       <div id="feed" class="feed"><b class="dot"></b><span>กำลังเชื่อมต่อ</span></div>
       <button class="wallet" data-click="wallet"><i data-icon="Wallet"></i><span id="balance">—</span><small>USDT</small><span class="tag">จำลอง</span></button>
@@ -38,6 +43,11 @@
             <div class="summary">
               <div class="anchor"><button id="chosen" data-menu="pairs" aria-label="เลือกคู่เทรด"></button><div id="pairs" class="menu" hidden></div></div>
               <div class="last"><strong id="price">—</strong><span id="change">—</span></div>
+              <div class="iqPrices">
+                <div>ซื้อ · Ask<strong class="up" id="iqAsk">—</strong></div>
+                <div>ขาย · Bid<strong class="down" id="iqBid">—</strong></div>
+                <div>สเปรด<strong id="iqSpread">—</strong></div>
+              </div>
               <div class="stats">
                 <div>สูงสุด 24 ชม.<strong id="high">—</strong></div>
                 <div>ต่ำสุด 24 ชม.<strong id="low">—</strong></div>
@@ -142,7 +152,7 @@
                 <circle cx="70" cy="70" r="64" pathLength="100" id="timeArc"/>
                 <circle cx="70" cy="70" r="57" class="ticks" pathLength="120"/>
               </svg>
-              <span>ปิดแท่งใน</span>
+              <span id="countdownLabel">ปิดแท่งใน</span>
               <strong id="guideTime" role="timer">—</strong>
               <small id="guideSymbol"></small>
             </div>
@@ -168,8 +178,8 @@
           </div>
           <div class="guideNote">
             <span><i data-icon="MousePointer2"></i>กดเองในแอป · เว็บไม่ส่งคำสั่ง</span>
-            <p>ราคา Binance อาจต่างจาก IQ Option · ไม่ใช้กับ OTC</p>
-            <p>ไม่รวมต้นทุนและเลเวอเรจ · ไม่รับประกันกำไร</p>
+            <p id="guideNote"></p>
+            <p>ไม่รวมค่าธรรมเนียมและเลเวอเรจ · ไม่รับประกันกำไร</p>
           </div>
         </section>
       </div>
@@ -192,7 +202,7 @@
       <div id="headlines"></div>
       <div id="newsPages" class="pager"></div>
     </section>
-    <footer><span><i data-icon="Radio"></i> Binance Spot &nbsp;·&nbsp; <span id="clock">—</span> (UTC+7)</span><span id="footerNote">การซื้อขายทั้งหมดใช้เงินจำลองเท่านั้น</span></footer>
+    <footer><span><i data-icon="Radio"></i> <span id="venue">Binance Spot</span> &nbsp;·&nbsp; <span id="clock">—</span> (UTC+7)</span><span id="footerNote">การซื้อขายทั้งหมดใช้เงินจำลองเท่านั้น</span></footer>
   </main>
   <dialog id="modal" aria-labelledby="modalTitle">
     <div class="modalHead"><h2 id="modalTitle"></h2><button class="iconBtn" aria-label="ปิดหน้าต่าง" data-click="dismiss"><i data-icon="X"></i></button></div>

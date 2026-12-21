@@ -15,6 +15,7 @@ from access import COOKIE, PUBLIC, SIGN_IN, Credentials, Sessions
 from portable import Settings, Snapshot, snapshot
 from markets import Market
 from guide import PERIODS, MAX_DELAY, guide_snapshot
+from iq import INSTRUMENTS
 from strategy import (PAIRS, FRAMES, FEE, SLIP, MAX_AGE, BUY, SELL, START, initial, tick, enter,
                       close, settled, daily, fresh, log_event, backtest, position, activity, day)
 
@@ -57,6 +58,9 @@ async def life(app):
         account['bot'] = None
         log_event(account,'บอทปิดเมื่อเริ่มเซิร์ฟเวอร์ใหม่',time.time())
         save()
+    if os.getenv('RENDER_GIT_COMMIT'):
+        # Bounded startup check from the deployment network. Health probes never poll IQ.
+        market.iq.watch('perp', 'BTC', 10)
     task = asyncio.create_task(market.loop(account,process))
     yield
     task.cancel()
@@ -150,7 +154,9 @@ def portfolio(now):
 async def health():
     # Liveness only. A sleeping market feed is normal without a connected client.
     if os.getenv('RENDER_GIT_COMMIT'):
-        return {'ok': True, 'revision': os.environ['RENDER_GIT_COMMIT'][:12]}
+        return {'ok': True, 'revision': os.environ['RENDER_GIT_COMMIT'][:12],
+                'iqQuoteReceived': INSTRUMENTS['perp']['BTC'] in market.iq.quotes,
+                'iqHistoryReceived': (INSTRUMENTS['perp']['BTC'], 10) in market.iq.reference}
     return {'ok': True}
 
 
@@ -190,13 +196,25 @@ async def state(pair:str='BTC', frame:str='5m', rev:int=0):
 
 @app.get('/api/guide')
 async def guide(pair: str = 'BTC', frame: str = '10s', mode: Literal['trend','quick'] = 'trend',
-                phase: int = 0, rev: int = 0):
+                phase: int = 0, rev: int = 0, source: Literal['perp','crypto','binance'] = 'binance'):
     step = PERIODS.get(frame)
     if pair not in PAIRS or not step or not 0 <= phase < step:
         raise HTTPException(400, 'โปรดตรวจสอบคู่เทรดและเวลาแท่ง')
+    if source != 'binance':
+        if pair not in INSTRUMENTS[source]:
+            raise HTTPException(400, 'ไม่มีสัญญานี้ในแหล่งราคาที่เลือก')
+        market.active = time.time()
+        iq = market.iq
+        iq.watch(source, pair, step)
+        now = market.active + iq.clock_offset
+        quotes, sparks, data = iq.snapshot(source, pair, step, phase, mode, rev, now)
+        return dict(now=now, canLogout=bool(PASSWORD), quotes=quotes, sparks=sparks,
+                    maxAge=MAX_DELAY, maxDelay=MAX_DELAY, source=source, guide=data,
+                    unavailable=data is None and (source in iq.attempted or market.active < iq.retry_at),
+                    paperActive=bool(account['bot'] or account['pos']))
     market.watch_guide(pair, step)
     guide = guide_snapshot(market.seconds.get(pair, []), step, phase, mode, rev)
-    return dict(now=time.time(), canLogout=bool(PASSWORD), quotes=market.quotes,
+    return dict(now=time.time(), canLogout=bool(PASSWORD), quotes=market.quotes, source=source,
                 sparks=market.sparks, maxAge=MAX_AGE, maxDelay=MAX_DELAY,
                 paperActive=bool(account['bot'] or account['pos']), guide=guide)
 

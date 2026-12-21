@@ -22,7 +22,7 @@ const symbols={
 }
 export const coin=k=>`<svg class="coin" aria-hidden="true" viewBox="0 0 32 32">${symbols[k]}</svg>`
 export function spark(values,key,change){
-  if(!values?.length)return '<span class="spark"></span>'
+  if(!values||values.length<2)return '<span class="spark"></span>'
   const min=Math.min(...values),scale=29/(Math.max(...values)-min||1)
   const path=values.map((v,i)=>(i?'L':'M')+(i*116/(values.length-1)).toFixed(1)+' '+(31-(v-min)*scale).toFixed(1)).join(' ')
   return `<svg class="spark ${color(change)}" viewBox="0 0 116 34" preserveAspectRatio="none" aria-hidden="true">

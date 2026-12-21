@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {position,move,atMove,stopLevel,evaluate,availability,entryCue} from '../static/position.js'
+import {position,move,exitPrice,atMove,stopLevel,evaluate,availability,entryCue} from '../static/position.js'
 
 const quick={mode:'quick',tp:.1,sl:.05,trail:.05}
 const trend={...quick,mode:'trend'}
@@ -64,4 +64,43 @@ test('an earlier low cannot trigger a stop raised later in that second',()=>{
   const p=evaluate(open(),bar(100.2),trend,102)
   const g=bar(100.2,{recent:[[102,100.2,99.99,100.2]],sample:103})
   assert.equal(evaluate(p,g,trend,103).exit,null)
+})
+
+const iq=(bid,ask,extra={})=>bar((bid+ask)/2,{bid,ask,source:'perp',ticks:[[102,bid,ask]],ready:true,...extra})
+for(const [side,s] of [['up',1],['down',-1]]){
+  test(side+' uses the actual IQ quote for each side and includes the spread',()=>{
+    const p=position({pair:'BTC',side,now:101.4,source:'perp',bid:100,ask:100.02})
+    assert.equal(p.entry,side==='up'?100.02:100)
+    const g=iq(100,100.02)
+    assert.equal(exitPrice(p,g),side==='up'?100:100.02)
+    assert.ok(move(p,exitPrice(p,g))<-.0199)
+    // A midpoint crossing the target without an executable quote is insufficient.
+    const reference=side==='up'?iq(100.11,100.15):iq(99.87,99.91)
+    assert.equal(evaluate(p,reference,quick,102).exit,null)
+    const target=side==='up'?iq(100.13,100.15):iq(99.87,99.89)
+    assert.equal(evaluate(p,target,quick,102).exit,'target')
+    assert.equal(evaluate(p,iq(99.9,100.1),quick,102).exit,'stop')
+    assert.equal(evaluate(p,{...target,source:'crypto'},quick,102),p)
+    assert.equal(evaluate(p,bar(100+s),quick,102),p)
+  })
+  test(side+' can track an actual fill while collecting IQ candles',()=>{
+    const p=position({pair:'BTC',side,now:101.4,source:'perp',bid:92,ask:93,entry:100})
+    assert.equal(p.entry,100)
+    assert.ok(Math.abs(move(p,100+s*.01)-.01)<1e-8)
+    const g=iq(99.99,100.01,{ready:false,asof:110,trend:s>0?'down':'up',momentum:s>0?'down':'up'})
+    assert.equal(evaluate(p,g,trend,111).exit,null)
+    const ticks=[[101,90,110],[102,100+s*.2,100+s*.2],[103,100,100]]
+    const closed=evaluate(p,{...g,ticks,quoteAt:103},trend,111)
+    assert.equal(closed.exit,'trail')
+    assert.equal(closed.at,103)
+  })
+}
+test('warmup, invalid bid/ask, stale IQ and spread greater than the stop cannot prompt entries',()=>{
+  const g=iq(100,100.1)
+  assert.equal(entryCue(g,102,0,.05).enter,undefined)
+  assert.equal(entryCue(g,102,0,.2).enter,true)
+  assert.equal(entryCue({...g,ready:false},102,0,.2).enter,undefined)
+  assert.ok(availability(iq(100,99),102,4,false))
+  assert.ok(availability(iq(0,100),102,4,false))
+  assert.ok(availability(g,107,4,false))
 })

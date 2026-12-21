@@ -275,3 +275,56 @@
 @media(max-width:700px) and (max-height:540px) and (min-width:560px){
   .guiding .workspace{grid-template-rows:minmax(0,1fr)}
 }
+
+/* Keep the product and the two sides of the spread visible together. */
+#guideSource{margin:0;min-width:0;height:32px;padding:0 8px;color:#8fe7df;border-color:#265452;background:#0d272f;font-size:13px;font-weight:550}
+#guideSource:disabled{opacity:.8;cursor:default}
+#markets.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.iqPrices,.iq .stats{display:none}
+.iq .summary{gap:clamp(10px,1.45vw,28px);container-type:inline-size}
+.iq .iqPrices{display:flex;margin-left:auto;align-items:center;gap:clamp(14px,2.6cqw,38px);font-size:12px;color:var(--muted)}
+.iqPrices strong{display:block;margin-top:2px;font-size:clamp(14px,1.75cqw,18px);line-height:1.35;font-weight:590;letter-spacing:-.3px;color:var(--white)}
+.iq .last{padding-left:1.6cqw}
+.iq .last strong{font-size:clamp(17px,2.2cqw,23px)}
+.iq .last span{font-size:11px}
+.iq #chosen small{font-size:12px;display:block!important}
+.iqDelayed :is(.iqPrices,.last,#markets){opacity:.42}
+@container (max-width:670px){
+  .iq .summary .last{display:none}
+  .iq #chosen small{font-size:11px}
+}
+@container (max-width:495px){
+  .iq .summary #chosen .coin{display:none}
+  .iq .summary #chosen b{font-size:14px}
+  .iq #chosen small{font-size:10px}
+  .iq .iqPrices{gap:10px;font-size:10.5px}
+  .iqPrices strong{font-size:13px}
+}
+@container (max-width:374px){
+  .iq .iqPrices{gap:13px}
+  .iq .iqPrices>div:last-child{display:none}
+  .iq .iqPrices strong{font-size:12px}
+  .iq #chosen small{font-size:9.5px}
+}
+@media(max-width:1240px){
+  #guideSource{font-size:12px;padding:0 5px;height:30px}
+  .guiding #feed span{display:none}
+}
+@media(max-width:1080px){
+  #paperActive{font-size:0}
+  #paperActive:before{content:'พอร์ต';font-size:11px}
+}
+@media(max-width:820px){
+  #guideSource{font-size:11px;padding-inline:3px;height:28px}
+  .guiding #feed{display:none}
+}
+@media(max-width:420px),(min-width:560px) and (max-height:540px) and (max-width:760px){
+  .guiding .header .brand{font-size:0}
+  .guiding .header .brand img{width:25px}
+  .iq .summary{gap:7px;padding-inline:8px}
+  #guideSource{font-size:11px}
+}
+@media(max-width:559px) and (max-height:440px){
+  .iq .summary #chosen,.iq .iqPrices{line-height:1.1}
+  .iq .iqPrices strong{font-size:12px;margin-top:0}
+}

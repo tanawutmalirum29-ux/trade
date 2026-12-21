@@ -38,17 +38,19 @@ function draw(){
   const bars=chart.bars, n=bars.length
   $('emptyChart').hidden=!!n
   if(!n){$('plotLegend').innerHTML=legend='';return}
-  const places=digits(chart.pair)
-  const axis=small?65:80, right=w-axis, left=7, bottom=h-27
+  const places=digits(chart.pair)+(chart.iq?1:0)
+  const axis=(small?65:80)+(chart.iq?5:0), right=w-axis, left=7, bottom=h-27
   ctx.font=(small?'10':'11')+'px Inter, sans-serif'
-  const startY=h<190?20:small?39:31, vHeight=chart.vol?Math.round((bottom-startY)*.18):0
+  const startY=h<190?20:small?39:31, vHeight=chart.vol&&!chart.iq?Math.round((bottom-startY)*.18):0
   const endY=bottom-vHeight-6
   const gutter=Math.min(58,Math.floor(right*.075))
   const count=currentN=Math.max(6,Math.floor((right-left-gutter)/size))
-  const dx=(right-left-gutter)/count
+  const space=right-left-gutter
+  const dx=chart.iq&&n<count?Math.min(28,space/n):space/count
+  const origin=left+Math.max(0,space-dx*n)*.65
   shift=Math.min(shift,Math.max(0,n-count))
   const last=n-shift,first=Math.max(0,last-count)
-  const x=i=>left+(i-first+.5)*dx
+  const x=i=>origin+(i-first+.5)*dx
   const visible=bars.slice(first,last)
   // Reuse indicators while panning and moving the crosshair between price ticks.
   if(indicators.bars!==bars||indicators.close!==bars[n-1][4]){
@@ -56,6 +58,11 @@ function draw(){
   }
   const {a,b}=indicators
   let max=Math.max(...visible.map(row=>row[2])), min=Math.min(...visible.map(row=>row[3]))
+  const quote=chart.iq&&!shift&&chart.quote
+  if(quote){
+    max=Math.max(max,quote.ask)
+    min=Math.min(min,quote.bid)
+  }
   for(const values of [chart.fast&&a,chart.slow&&b]){
     if(!values)continue
     max=Math.max(max,...values.slice(first,last));min=Math.min(min,...values.slice(first,last))
@@ -71,12 +78,12 @@ function draw(){
     line(left,cy,right,cy,'#25303d')
     if(Math.abs(cy-y(bars[n-1][4]))>16)print(fmt(p,places),w-5,cy,muted,'right')
   }
-  const interval=bars[1][0]-bars[0][0]
+  const interval=n>1?bars[1][0]-bars[0][0]:chart.step
   const subminute=interval<60||bars[0][0]%60!==0
   const inc=[1,2,3,4,6,8,10,12,15,20,24,30,36,48,60].find(v=>v*dx>(small?60:87))||60
   for(let i=first;i<last;i++){
     const t=bars[i][0]
-    if(Math.floor(t/interval)%inc!==0||x(i)<29)continue
+    if((n>1&&Math.floor(t/interval)%inc!==0)||x(i)<29)continue
     const cx=Math.round(x(i))+.5
     line(cx,startY,cx,bottom,'#222c38')
     print(interval>=14400?time(t,'full').slice(0,5):time(t,subminute?'seconds':'short'),cx,h-11,muted,'center')
@@ -88,7 +95,7 @@ function draw(){
   for(let i=first;i<last;i++){
     const [,o,hi,lo,c,v]=bars[i], ink=c>=o?up:down
     const cx=Math.round(x(i))+(barWidth%2?.5:0), rx=cx-barWidth/2
-    if(chart.vol){
+    if(vHeight){
       ctx.fillStyle=ink+'72'
       const vh=Math.max(1,Math.round(v/maxVol*vHeight))
       ctx.fillRect(rx,bottom-vh,barWidth,vh)
@@ -115,6 +122,14 @@ function draw(){
   if(chart.slow)path(b,purple)
   if(!shift&&endY-startY>64){
     const marked=[]
+    if(quote&&y(quote.bid)-y(quote.ask)>36){
+      for(const [label,price,ink] of [['Ask',quote.ask,up],['Bid',quote.bid,down]]){
+        const cy=y(price)
+        marked.push(cy)
+        ctx.setLineDash([2,5]);line(left+29,cy,right,cy,ink+'aa');ctx.setLineDash([])
+        print(label,left+3,cy,ink)
+      }
+    }
     for(const level of chart.levels){
       const cy=y(level.price)
       if(cy<startY+9||cy>endY-8)continue
@@ -135,7 +150,7 @@ function draw(){
   let idx=last-1
   let detail=''
   if(mouse && mouse.x<right && mouse.y>=startY && mouse.y<bottom){
-    idx=Math.max(first,Math.min(last-1,first+Math.floor((mouse.x-left)/dx)))
+    idx=Math.max(first,Math.min(last-1,first+Math.floor((mouse.x-origin)/dx)))
     const cy=mouse.y,cx=x(idx)
     ctx.setLineDash([4,4]);line(cx,startY,cx,bottom,'#8c9eaf');line(left,cy,right,cy,'#8c9eaf');ctx.setLineDash([])
     ctx.font='11px Inter'

@@ -4,7 +4,7 @@ from strategy import features, nearest
 
 PERIODS = {'10s': 10, '15s': 15, '30s': 30, '1m': 60}
 HISTORY = 120  # closed candles, plus the current one
-MAX_DELAY = 4  # seconds since the last actual trade
+MAX_DELAY = 4  # seconds since the latest trade (Binance) or public quote response (IQ)
 
 
 def valid_seconds(rows):
@@ -31,12 +31,14 @@ def aggregate(seconds, step, phase):
     return bars
 
 
-def direction(closed, mode):
+def direction(closed, mode, reference=None):
     """Classify up/down/flat separately. Never treat a tie as a short vote."""
     fs = features(closed)
     horizon = 1 if mode == 'quick' else 5
-    neighbors = nearest(fs, len(fs)-1, horizon, 15)
-    moves = [fs[j+horizon].c - fs[j].c for j in neighbors]
+    # A delayed reference set must never be joined to the live series across a gap.
+    examples = features(reference) if reference else fs
+    neighbors = nearest(examples, len(examples)-1, horizon, 15, fs[-1])
+    moves = [examples[j+horizon].c - examples[j].c for j in neighbors]
     up, down = sum(m > 0 for m in moves), sum(m < 0 for m in moves)
     model = 'up' if up > len(moves)/2 else 'down' if down > len(moves)/2 else 'wait'
     f = fs[-1]

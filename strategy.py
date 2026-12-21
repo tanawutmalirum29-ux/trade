@@ -60,11 +60,12 @@ def entry_checks(score, fast, slow, rsi):
     return dict(score=score >= BUY, trend=fast > slow, rsi=50 <= rsi <= 75)
 
 
-def nearest(fs, i, horizon, count):
+def nearest(fs, i, horizon, count, probe=None):
     """Only consider examples whose complete outcome is known at i."""
     indices = range(max(35, i-360), i-horizon+1)
+    f = probe or fs[i]
     return nsmallest(count, indices, key=lambda j:
-                     sum((a-b)**2 for a,b in zip(fs[i].x, fs[j].x)))
+                     sum((a-b)**2 for a,b in zip(f.x, fs[j].x)))
 
 
 def signal(fs, i):
