@@ -33,7 +33,7 @@ class SignIn(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.head('/')).status_code,200)
         for path in ['/login.css','/login.js','/orbit.svg','/fonts/thai.woff2','/healthz']:
             self.assertEqual((await self.client.get(path)).status_code,200)
-        for path in ['/api/session','/api/state','/api/news','/api/backtest','/api/backup']:
+        for path in ['/api/session','/api/state','/api/guide','/api/news','/api/backtest','/api/backup']:
             r=await self.client.get(path)
             self.assertEqual(r.status_code,401)
             self.assertNotIn('www-authenticate',r.headers)

@@ -9,16 +9,19 @@
   <link rel="preload" href="/fonts/thai.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/guide.css">
 </head>
 <body>
   <header class="top"><div class="shell header">
     <a class="brand" href="#trade"><img src="/logo.svg" alt="">Pulse<span>Trade</span></a>
     <nav>
       <a href="#trade" data-page="trade"><i data-icon="ChartCandlestick"></i>กระดานเทรด</a>
+      <a href="#guide" data-page="guide"><i data-icon="Timer"></i>จังหวะ IQ</a>
       <a href="#test" data-page="test"><i data-icon="FlaskConical"></i>ทดสอบย้อนหลัง</a>
       <a href="#news" data-page="news"><i data-icon="Newspaper"></i>ข่าวตลาด</a>
     </nav>
     <div class="rightTools">
+      <a href="#trade" id="paperActive" hidden>พอร์ตจำลองทำงานอยู่</a>
       <button id="botPill" data-click="monitor" hidden aria-label="ดูการทำงานของบอท"></button>
       <div id="feed" class="feed"><b class="dot"></b><span>กำลังเชื่อมต่อ</span></div>
       <button class="wallet" data-click="wallet"><i data-icon="Wallet"></i><span id="balance">—</span><small>USDT</small><span class="tag">จำลอง</span></button>
@@ -52,6 +55,7 @@
                 <div id="indMenu" class="menu" hidden></div>
               </div>
               <div class="push"></div>
+              <button id="align" data-click="align" hidden><i data-icon="Timer"></i><span>เทียบเวลาแท่ง</span></button>
               <button class="iconBtn" title="คืนค่ากราฟ" aria-label="คืนค่ากราฟ" data-click="restore"><i data-icon="RotateCcw"></i></button>
               <button class="iconBtn" title="ขยายกราฟ" aria-label="ขยายกราฟ" id="expand" data-click="expand"><i data-icon="Maximize"></i></button>
             </div>
@@ -62,6 +66,12 @@
               <div id="emptyChart">กำลังโหลดข้อมูลตลาด…</div>
               <div class="zoom"><button data-click="out" aria-label="ย่อ"><i data-icon="Minus"></i></button><button data-click="in" aria-label="ขยาย"><i data-icon="Plus"></i></button></div>
             </div>
+          </section>
+          <section class="card" id="guideChecks" aria-label="เงื่อนไขจากแท่งที่ปิดแล้ว" hidden>
+            <div><span id="modelLabel">AI · k-NN</span><strong id="guideModel">—</strong></div>
+            <div><span>EMA 9 / 21</span><strong id="guideTrend">—</strong></div>
+            <div><span>RSI 14</span><strong id="guideMomentum">—</strong></div>
+            <div><span id="guideRule">ตำแหน่งปิด</span><strong id="guideCandle">—</strong></div>
           </section>
           <section class="card orders">
             <div class="bar">
@@ -75,7 +85,7 @@
             <div id="ledger"></div>
           </section>
         </div>
-        <aside>
+        <aside id="paperPanel">
           <section class="card ai">
             <div class="cardHead">
               <h2><i data-icon="Sparkles"></i>สัญญาณ AI</h2>
@@ -115,6 +125,53 @@
             <button class="primary" id="auto" data-click="auto" disabled>เปิดบอทเทรด</button>
           </section>
         </aside>
+        <section class="card" id="guidePanel" hidden>
+          <div class="cardHead">
+            <h2><i data-icon="Bot"></i>จังหวะ IQ Option</h2>
+            <button class="iconBtn" data-click="guideHelp" aria-label="วิธีอ่านสัญญาณ" title="วิธีอ่านสัญญาณ"><i data-icon="Info"></i></button>
+            <button id="guideSound" data-click="sound" aria-pressed="false"><i data-icon="Bell"></i><span>เปิดเสียง</span></button>
+          </div>
+          <div class="guideModes" role="group" aria-label="วิธีจับจังหวะ">
+            <button data-mode="trend" aria-pressed="true"><i data-icon="TrendingUp"></i>ตามเทรนด์</button>
+            <button data-mode="quick" aria-pressed="false"><i data-icon="Zap"></i>เก็บสั้น</button>
+          </div>
+          <div id="cue">
+            <div class="ring">
+              <svg viewBox="0 0 140 140" aria-hidden="true">
+                <circle cx="70" cy="70" r="64" class="track"/>
+                <circle cx="70" cy="70" r="64" pathLength="100" id="timeArc"/>
+                <circle cx="70" cy="70" r="57" class="ticks" pathLength="120"/>
+              </svg>
+              <span>ปิดแท่งใน</span>
+              <strong id="guideTime" role="timer">—</strong>
+              <small id="guideSymbol"></small>
+            </div>
+            <div class="cueText">
+              <h3 id="instruction" aria-live="polite"></h3>
+              <strong id="moveEstimate" hidden></strong>
+              <p id="guideReason"></p>
+            </div>
+          </div>
+          <div class="schedule" id="entrySchedule">
+            <div><span>ช่วงเข้าเมื่อมีสัญญาณ</span><strong id="entryRange">—</strong></div>
+            <div><span>ประเมินใหม่</span><strong id="endTime">—</strong></div>
+          </div>
+          <div id="positionPlan" hidden>
+            <div><span id="guideOrigin">เข้าอ้างอิง</span><strong id="guideEntry">—</strong></div>
+            <div><span id="targetLabel">เป้า</span><strong class="up" id="guideTarget">—</strong></div>
+            <div><span id="stopLabel">จุดตัด</span><strong class="down" id="guideStop">—</strong></div>
+          </div>
+          <div class="guideActions">
+            <button id="track" class="subtle" data-click="track" disabled>ติดตามสถานะที่เปิดไว้</button>
+            <button class="iconBtn" id="calibrate" data-click="calibrate" aria-label="ระบุฝั่งและราคาเข้าในแอป" title="ระบุฝั่งและราคาเข้าในแอป"><i data-icon="Crosshair"></i></button>
+            <button class="iconBtn" data-click="levels" aria-label="ตั้งค่าจุดออก" title="ตั้งค่าจุดออก"><i data-icon="Settings2"></i></button>
+          </div>
+          <div class="guideNote">
+            <span><i data-icon="MousePointer2"></i>กดเองในแอป · เว็บไม่ส่งคำสั่ง</span>
+            <p>ราคา Binance อาจต่างจาก IQ Option · ไม่ใช้กับ OTC</p>
+            <p>ไม่รวมต้นทุนและเลเวอเรจ · ไม่รับประกันกำไร</p>
+          </div>
+        </section>
       </div>
     </section>
     <section id="test" class="page" hidden>
@@ -135,7 +192,7 @@
       <div id="headlines"></div>
       <div id="newsPages" class="pager"></div>
     </section>
-    <footer><span><i data-icon="Radio"></i> Binance Spot &nbsp;·&nbsp; <span id="clock">—</span> (UTC+7)</span><span>การซื้อขายทั้งหมดใช้เงินจำลองเท่านั้น</span></footer>
+    <footer><span><i data-icon="Radio"></i> Binance Spot &nbsp;·&nbsp; <span id="clock">—</span> (UTC+7)</span><span id="footerNote">การซื้อขายทั้งหมดใช้เงินจำลองเท่านั้น</span></footer>
   </main>
   <dialog id="modal" aria-labelledby="modalTitle">
     <div class="modalHead"><h2 id="modalTitle"></h2><button class="iconBtn" aria-label="ปิดหน้าต่าง" data-click="dismiss"><i data-icon="X"></i></button></div>

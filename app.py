@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from access import COOKIE, PUBLIC, SIGN_IN, Credentials, Sessions
 from portable import Settings, Snapshot, snapshot
 from markets import Market
+from guide import PERIODS, MAX_DELAY, guide_snapshot
 from strategy import (PAIRS, FRAMES, FEE, SLIP, MAX_AGE, BUY, SELL, START, initial, tick, enter,
                       close, settled, daily, fresh, log_event, backtest, position, activity, day)
 
@@ -148,6 +149,8 @@ def portfolio(now):
 @app.get('/healthz')
 async def health():
     # Liveness only. A sleeping market feed is normal without a connected client.
+    if os.getenv('RENDER_GIT_COMMIT'):
+        return {'ok': True, 'revision': os.environ['RENDER_GIT_COMMIT'][:12]}
     return {'ok': True}
 
 
@@ -183,6 +186,19 @@ async def state(pair:str='BTC', frame:str='5m', rev:int=0):
                 bars=data.get('bars') if rev!=data.get('revision') else None,
                 plan=position(pair,frame,q['ask'],now,account['config'],'bot') if q else None,
                 fee=FEE, slip=SLIP, maxAge=MAX_AGE, buy=BUY, sell=SELL, initial=START)
+
+
+@app.get('/api/guide')
+async def guide(pair: str = 'BTC', frame: str = '10s', mode: Literal['trend','quick'] = 'trend',
+                phase: int = 0, rev: int = 0):
+    step = PERIODS.get(frame)
+    if pair not in PAIRS or not step or not 0 <= phase < step:
+        raise HTTPException(400, 'โปรดตรวจสอบคู่เทรดและเวลาแท่ง')
+    market.watch_guide(pair, step)
+    guide = guide_snapshot(market.seconds.get(pair, []), step, phase, mode, rev)
+    return dict(now=time.time(), canLogout=bool(PASSWORD), quotes=market.quotes,
+                sparks=market.sparks, maxAge=MAX_AGE, maxDelay=MAX_DELAY,
+                paperActive=bool(account['bot'] or account['pos']), guide=guide)
 
 
 @app.get('/api/news')

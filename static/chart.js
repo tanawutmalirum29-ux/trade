@@ -1,7 +1,7 @@
 import {$,fmt,time,digits} from './visual.js'
 const up='#22cfab',down='#f65975', muted='#8696ac', gold='#f9b74c', purple='#ab8afa'
 const canvas=$('chart'),ctx=canvas.getContext('2d')
-export const chart={style:'candles',fast:true,slow:true,vol:true,bars:[],pair:'BTC',frame:'5m',price:null}
+export const chart={style:'candles',fast:true,slow:true,vol:true,bars:[],levels:[],pair:'BTC',frame:'5m',price:null}
 let size=10, shift=0, mouse=null, drag=null, currentN=0, pending=false
 let indicators={}, legend=''
 function ema(bars,n){
@@ -71,14 +71,15 @@ function draw(){
     line(left,cy,right,cy,'#25303d')
     if(Math.abs(cy-y(bars[n-1][4]))>16)print(fmt(p,places),w-5,cy,muted,'right')
   }
-  const inc=[1,2,3,4,6,8,10,12,15,20,24,30,36,48,60].find(v=>v*dx>(small?60:87))||60
   const interval=bars[1][0]-bars[0][0]
+  const subminute=interval<60||bars[0][0]%60!==0
+  const inc=[1,2,3,4,6,8,10,12,15,20,24,30,36,48,60].find(v=>v*dx>(small?60:87))||60
   for(let i=first;i<last;i++){
     const t=bars[i][0]
-    if((t/interval)%inc!==0||x(i)<29)continue
+    if(Math.floor(t/interval)%inc!==0||x(i)<29)continue
     const cx=Math.round(x(i))+.5
     line(cx,startY,cx,bottom,'#222c38')
-    print(interval>=14400?time(t,'full').slice(0,5):time(t),cx,h-11,muted,'center')
+    print(interval>=14400?time(t,'full').slice(0,5):time(t,subminute?'seconds':'short'),cx,h-11,muted,'center')
   }
   ctx.setLineDash([])
   line(left,bottom+.5,right,bottom+.5,'#1e2834')
@@ -112,6 +113,19 @@ function draw(){
   if(chart.style==='area')path(indicators.prices,'#33ded1',true)
   if(chart.fast)path(a,gold)
   if(chart.slow)path(b,purple)
+  if(!shift&&endY-startY>64){
+    const marked=[]
+    for(const level of chart.levels){
+      const cy=y(level.price)
+      if(cy<startY+9||cy>endY-8)continue
+      ctx.setLineDash([3,5]);line(left,cy,right,cy,level.ink+'ba');ctx.setLineDash([])
+      if(marked.some(prev=>Math.abs(prev-cy)<17))continue
+      marked.push(cy)
+      ctx.fillStyle='#101620'
+      ctx.fillRect(left,cy-8,38,16)
+      print(level.label,left+4,cy,level.ink)
+    }
+  }
   const p=bars[n-1][4],mark=p>=bars[n-1][1]?up:down
   if(y(p)>=startY-5 && y(p)<=endY+5){
     ctx.setLineDash([4,4]);line(left,y(p),right,y(p),mark+'aa');ctx.setLineDash([])
@@ -126,7 +140,7 @@ function draw(){
     ctx.setLineDash([4,4]);line(cx,startY,cx,bottom,'#8c9eaf');line(left,cy,right,cy,'#8c9eaf');ctx.setLineDash([])
     ctx.font='11px Inter'
     if(cy<=endY)tag(fmt(max-(cy-startY)/dy,places),right,cy,axis,'#354555','#fff')
-    tag(time(bars[idx][0],'full'),Math.max(0,cx-42),h-12,84,'#354555','#fff')
+    tag(time(bars[idx][0],subminute?'seconds':'full'),Math.max(0,cx-42),h-12,84,'#354555','#fff')
     const [,o,hi,lo,c]=bars[idx]
     if(h>=190)detail='<span class="ohlc">'+[o,hi,lo,c].map((v,i)=>`<span>${'OHLC'[i]}<b style="color:${o>c?down:up}">${fmt(v,places)}</b></span>`).join('')+'</span>'
   }

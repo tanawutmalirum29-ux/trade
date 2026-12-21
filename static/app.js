@@ -1,6 +1,7 @@
 import {describe,monitorDetail} from './monitor.js'
 import {$,coin,color,dial,digits,fmt,frames,icon,label,signed,spark,time,tokens} from './visual.js'
 import {chart,redraw,reset,zoom} from './chart.js'
+import {createGuide,guideFrames} from './guide.js'
 
 const pairs=Object.keys(tokens)
 let pair='BTC',frame='5m',page='trade',tab='open',rev=0,server=null,offset=0,
@@ -23,6 +24,8 @@ function html(id,content){
   contentCache.set(node,content)
 }
 const text=(id,value)=>{const node=$(id);contentCache.delete(node);if(node.textContent!==String(value))node.textContent=value}
+let paperFrame=frame,guideFrameTimer
+const guide=createGuide({show,toast,now,text,html,refresh:()=>choose(pair,guide.prefs.frame,true)})
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const empty=(msg,i='Inbox')=>`<div class="empty">${icon(i)}${msg}</div>`
 const row=(k,v,cl='')=>`<div class="row"><span>${k}</span><strong class="${cl}">${v}</strong></div>`
@@ -44,12 +47,14 @@ async function api(path,body){
   if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'กรุณาตรวจสอบข้อมูลที่ใส่')
   return d
 }
-function choose(p,f){
-  if(p!==pair||f!==frame){
+function choose(p,f,reload=false){
+  if(reload||p!==pair||f!==frame){
     pair=p;frame=f;rev=0
-    chart.bars=[];chart.pair=p;chart.frame=f;reset()
-    if(server){server.signal=null;server.plan=null}
-    $('testPair').value=p;$('testFrame').value=f
+    chart.bars=[];chart.levels=[];chart.pair=p;chart.frame=f;reset()
+    guide.reset()
+    if(page==='guide'||reload){server=null;offline=false}
+    else if(server){server.signal=null;server.plan=null}
+    $('testPair').value=p;$('testFrame').value=page==='guide'?paperFrame:f
     backResult=null
     renderTest()
     render()
@@ -58,12 +63,29 @@ function choose(p,f){
   poll()
 }
 function navigate(){
-  const h=location.hash.slice(1)
-  page=['test','news'].includes(h)?h:'trade'
+  const h=location.hash.slice(1),wasGuide=page==='guide'
+  page=['test','news','guide'].includes(h)?h:'trade'
+  const guiding=page==='guide'
   for(const a of document.querySelectorAll('[data-page]')){
     const active=a.dataset.page===page
     a.classList.toggle('active',active)
-    $(a.dataset.page).hidden=!active
+    if(a.dataset.page!=='guide')$(a.dataset.page).hidden=!active
+  }
+  $('trade').hidden=!guiding&&page!=='trade'
+  if(guiding!==wasGuide){
+    modal.close()
+    if($('chartPanel').classList.contains('full'))expand()
+    document.body.classList.toggle('guiding',guiding)
+    for(const id of ['align','guideChecks','guidePanel'])$(id).hidden=!guiding
+    $('paperActive').hidden=true
+    $('botPill').hidden=true
+    text('footerNote',guiding?'เทียบเวลาแท่งด้วยตนเอง · ไม่เชื่อมบัญชี IQ Option':'การซื้อขายทั้งหมดใช้เงินจำลองเท่านั้น')
+    clearInterval(guideFrameTimer)
+    if(guiding){
+      paperFrame=frame
+      guideFrameTimer=setInterval(()=>guide.draw(server,pair,offline),200)
+    }
+    choose(guiding?guide.watchPair()||pair:pair,guiding?guide.prefs.frame:paperFrame,true)
   }
   clearInterval(newsTimer)
   if(page==='news'){
@@ -77,7 +99,7 @@ function navigate(){
 function menus(){
   html('chosen',`${coin(pair)}<span><b>${pair}/USDT ${icon('ChevronDown')}</b><small>${tokens[pair]} <em>·</em> Spot</small></span>`)
   html('pairs',pairs.map(p=>`<button data-pair="${p}">${coin(p)}${p}/USDT ${pair===p?icon('Check'):''}</button>`).join(''))
-  html('frames',frames.map(f=>`<button data-frame="${f}" class="${frame===f?'active':''}">${label(f)}</button>`).join(''))
+  html('frames',(page==='guide'?guideFrames:frames).map(f=>`<button data-frame="${f}" class="${frame===f?'active':''}">${label(f)}</button>`).join(''))
   const styles={candles:['ChartCandlestick','แท่งเทียน'],area:['ChartArea','กราฟพื้นที่']}
   html('styleBtn',icon(styles[chart.style][0])+icon('ChevronDown'))
   html('styleMenu',Object.keys(styles).map(s=>`<button data-style="${s}">${icon(styles[s][0])}${styles[s][1]}${s===chart.style?icon('Check'):''}</button>`).join(''))
@@ -92,21 +114,27 @@ function render(){
     el.setAttribute('aria-pressed',p===pair)
     html(el.id,`<span class="coinTop"><span>${coin(p)}${p}<span class="quote">/USDT</span></span>
       <span class="marketPercent ${color(change)}">${q?icon(change<0?'ArrowDownRight':'ArrowUpRight')+signed(change)+'%':'—'}</span></span>
-      <span class="coinBase"><strong>${val(q?.price,p)}</strong>${spark(server?.sparks[p],p,change)}</span>`)
+      <span class="coinBase"><strong>${val(p===pair?server?.guide?.current[4]??q?.price:q?.price,p)}</strong>${spark(server?.sparks[p],p,change)}</span>`)
   }
   const q=server?.quotes[pair],s=server?.signal,plan=server?.plan
   text('frameLabel',label(frame))
-  text('price',val(q?.price))
+  text('price',val(server?.guide?.current[4]??q?.price))
   text('change',q?signed(q.change)+'% (24 ชม.)':'—')
   $('change').className=color(q?.change)
   text('high',val(q?.high));text('low',val(q?.low));text('volume',q?unit(q.volume):'—')
-  if(q && chart.bars.length){
+  if(page!=='guide'&&q && chart.bars.length){
     const bar=chart.bars.at(-1)
     if(q.time>=bar[0] && q.time<bar[0]+(bar[0]-chart.bars.at(-2)[0])){
       bar[4]=q.price;bar[2]=Math.max(bar[2],q.price);bar[3]=Math.min(bar[3],q.price)
     }
   }
   redraw()
+  if(page==='guide'){
+    $('paperActive').hidden=!server?.paperActive
+    if(server)$('logout').hidden=!server.canLogout
+    connection()
+    return
+  }
   if($('dial').dataset.value!==String(s?.score)){
     html('dial',dial(s?.score));$('dial').dataset.value=String(s?.score)
   }
@@ -137,10 +165,20 @@ function render(){
 }
 function connection(){
   text('clock',time(now(),'seconds'))
-  const live=fresh(pair),stale=offline||!!server?.quotes[pair]&&!live
+  const guiding=page==='guide',g=server?.guide
+  const live=guiding?!!g&&!offline&&now()<g.endAt&&g.quoteAt!=null&&now()-g.quoteAt<=server.maxDelay:fresh(pair)
+  const stale=offline||(guiding?!!g&&now()>g.endAt+server.maxDelay:!!server?.quotes[pair]&&!live)
   $('feed').classList.toggle('live',live)
   $('feed').classList.toggle('neutral',!!stale)
   html('feed',`<b class="dot"></b><span>${live?'ข้อมูลสด':stale?'ขาดการเชื่อมต่อ':'กำลังเชื่อมต่อ'}</span>`)
+  if(guiding){
+    $('warning').hidden=!stale
+    if(stale)text('warning','ข้อมูลล่าช้า · งดเข้าสถานะ')
+    guide.draw(server,pair,offline)
+    chart.levels=guide.chartLevels()
+    redraw()
+    return
+  }
   const risk=server?.account.pos||server?.account.bot
   const riskDelay=risk&&!fresh(risk.pair)
   const delayed=stale||riskDelay||(!live&&performance.now()>14000)
@@ -205,22 +243,33 @@ function pager(domain,at,pages){
 }
 async function poll(){
   clearTimeout(pollTimer)
-  const id=++stateTask
+  const id=++stateTask,guiding=page==='guide'
   try{
-    const data=await api(`state?pair=${pair}&frame=${frame}&rev=${rev}`)
+    const {mode,phase}=guide.prefs
+    const route=guiding?'guide?'+new URLSearchParams({pair,rev,frame,mode,phase}):`state?pair=${pair}&frame=${frame}&rev=${rev}`
+    const sent=performance.now()
+    const data=await api(route)
     if(id!==stateTask)return
-    offset=data.now-Date.now()/1000;server=data;offline=false
+    const elapsed=(performance.now()-sent)/1000
+    if(guiding&&elapsed>2)throw Error('ข้อมูลมาถึงช้าเกินไป')
+    offset=data.now+elapsed/2-Date.now()/1000;server=data;offline=false
+    if(data.guide){
+      const g=data.guide
+      if(g.bars){chart.bars=g.bars;rev=g.asof}
+      else if(chart.bars.length)chart.bars[chart.bars.length-1]=g.current
+    }
     if(data.bars){chart.bars=data.bars;rev=data.revision}
     render()
   }catch(e){
     if(id===stateTask){offline=true;connection();console.error(e)}
   }finally{
-    if(id===stateTask)pollTimer=setTimeout(poll,!rev||!fresh(pair)||!server?.signal?1000:3000)
+    const delay=guiding?(document.hidden?3000:offline?1000:650):!rev||!fresh(pair)||!server?.signal?1000:3000
+    if(id===stateTask)pollTimer=setTimeout(poll,delay)
   }
 }
 function ledger(){
   document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab))
-  if(!server)return
+  if(!server?.account)return
   const a=server.account,p=a.pos
   if(tab==='open'){
     const metric=(k,v,cls='')=>`<div><small>${k}</small><strong class="${cls}">${v}</strong></div>`
@@ -494,6 +543,7 @@ async function logout(){
     clearTimeout(pollTimer)
     ++stateTask
     await api('logout',{})
+    guide.clear()
     location.replace('/login')
   }catch{
     $('logout').disabled=false
@@ -502,6 +552,7 @@ async function logout(){
   }
 }
 const actions={
+  ...guide.actions,
   logout,follow,monitor,method,testTrades,
   settings,wallet,importFile,analysis,run,restore:reset,expand,in:()=>zoom(2),out:()=>zoom(-2),
   auto:()=>{
@@ -519,7 +570,16 @@ document.addEventListener('click',e=>{
   if(!el){closeMenus();return}
   const d=el.dataset
   closeMenus(d.menu||(d.ind?'indMenu':''))
-  if(d.pair)choose(d.pair,frame)
+  if(d.pair){
+    if(page==='guide'&&d.pair!==pair&&guide.locked())return
+    choose(d.pair,frame)
+  }
+  else if(d.mode&&el.closest('.guideModes')){
+    if(guide.prefs.mode!==d.mode)guide.changeMode(d.mode)
+  }
+  else if(d.frame&&page==='guide'){
+    if(frame!==d.frame)guide.changeFrame(d.frame)
+  }
   else if(d.frame)choose(pair,d.frame)
   else if(d.tab)selectTab(d.tab)
   else if(d.record!=null)record(+d.record)
@@ -556,7 +616,11 @@ $('manual').disabled=true
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
 window.onhashchange=navigate
 window.addEventListener('online',poll)
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})
+window.addEventListener('offline',()=>{offline=true;connection()})
+document.addEventListener('visibilitychange',()=>{
+  if(page==='guide'){offline=true;connection()}
+  if(!document.hidden)poll()
+})
 // Use the actual panel sizes, including dynamic browser bars, for paging.
 const layoutObserver=new ResizeObserver(entries=>{
   for(const entry of entries){
@@ -575,4 +639,4 @@ layoutObserver.observe($('headlines'))
 setInterval(connection,1000)
 render()
 navigate()
-poll()
+if(page!=='guide')poll()

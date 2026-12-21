@@ -60,12 +60,17 @@ def entry_checks(score, fast, slow, rsi):
     return dict(score=score >= BUY, trend=fast > slow, rsi=50 <= rsi <= 75)
 
 
+def nearest(fs, i, horizon, count):
+    """Only consider examples whose complete outcome is known at i."""
+    indices = range(max(35, i-360), i-horizon+1)
+    return nsmallest(count, indices, key=lambda j:
+                     sum((a-b)**2 for a,b in zip(fs[i].x, fs[j].x)))
+
+
 def signal(fs, i):
     """k-NN on preceding, fully labeled examples, plus trend confirmation."""
     f = fs[i]
-    indices = range(max(35, i-360), i-HORIZON+1)
-    neighbors = nsmallest(25, indices, key=lambda j:
-                          sum((a-b)**2 for a,b in zip(f.x, fs[j].x)))
+    neighbors = nearest(fs, i, HORIZON, 25)
     wins = sum(fs[j+HORIZON].c > fs[j].c for j in neighbors)
     trend = (1 if f.fast > f.slow else -1 if f.fast < f.slow else 0)
     momentum = max(-1, min(1, (f.rsi-50)/20))

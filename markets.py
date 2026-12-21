@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 import httpx
 
+from guide import HISTORY, PERIODS, valid_seconds
 from strategy import FRAMES, PAIRS, features, signal
 
 log = logging.getLogger(__name__)
@@ -53,6 +54,8 @@ class Market:
         self.news_time = 0
         self.news_retry = {}
         self.wanted = {}
+        self.guide_wanted = {}
+        self.seconds = {}
         self.running = set()
         self.last = {}
         self.cooldown = 0
@@ -60,6 +63,44 @@ class Market:
 
     def watch(self, pair, frame):
         self.active = self.wanted[pair, frame] = time.time()
+
+    def watch_guide(self, pair, step):
+        self.active = self.guide_wanted[pair, step] = time.time()
+
+    async def second_history(self, pair):
+        """Share one rolling 1s feed across all guide windows for this asset."""
+        now = time.time()
+        step = max((s for (p, s), t in self.guide_wanted.items()
+                    if p == pair and now - t < 10), default=0)
+        if not step:
+            return
+
+        async def page(limit, **params):
+            data = await self.query('klines', dict(symbol=pair+'USDT', interval='1s',
+                                                   limit=limit, **params))
+            return [[v[0]//1000, *map(float, v[1:6])] for v in data]
+
+        old = self.seconds.get(pair, [])
+        # Always re-read the forming second, including after short disconnects.
+        gap = int(now) - old[-1][0] if old else 1000
+        recent = await page(min(1000, max(8, gap+5)))
+        if not recent or (old and recent[-1][0] < old[-1][0]):
+            return
+        rows = recent
+        if old and recent[0][0] <= old[-1][0]:
+            rows = old[:max(0, recent[0][0]-old[0][0])] + recent
+        need = (HISTORY+1)*step
+        if len(rows) < need:
+            # Fetch only missing earlier pages, ending just before the new data.
+            pages = (need-len(rows)+999)//1000
+            earlier = await asyncio.gather(*(
+                page(1000, endTime=(rows[0][0]-i*1000)*1000-1)
+                for i in reversed(range(pages))))
+            rows = [b for part in earlier for b in part] + rows
+        rows = rows[-(HISTORY+1)*max(PERIODS.values()):]
+        if len(rows) < need or not valid_seconds(rows) or rows[-1][0] > time.time()+1:
+            raise ValueError('Incomplete second history')
+        self.seconds[pair] = rows
 
     def analysis(self, pair, frame):
         data = self.series.get((pair,frame))
@@ -144,6 +185,8 @@ class Market:
                 await self.prices()
             elif key=='news':
                 await self.headlines()
+            elif key[1]=='1s':
+                await self.second_history(key[0])
             else:
                 await self.history(key)
         except Exception as e:
@@ -164,6 +207,9 @@ class Market:
                 if now-self.active<60:
                     jobs = {'ticker':2.5,'news':300}
                     jobs.update({(p,'15m'):180 if p in self.sparks else 12 for p in PAIRS})
+                    for (pair, _), when in self.guide_wanted.items():
+                        if now-when < 10:
+                            jobs[pair, '1s'] = .5
                     for key, when in self.wanted.items():
                         if now-when<45:
                             step = FRAMES[key[1]]
