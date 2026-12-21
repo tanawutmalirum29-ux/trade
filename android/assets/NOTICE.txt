@@ -1,0 +1,11 @@
+Pulse IQ Share uses the following Apache License 2.0 libraries, distributed
+under the terms included in Apache-2.0.txt.
+
+ZXing Core 3.5.4 — ZXing authors
+https://github.com/zxing/zxing
+
+OkHttp 3.14.9 — Square, Inc.
+https://github.com/square/okhttp
+
+Okio 1.17.5 — Square, Inc.
+https://github.com/square/okio

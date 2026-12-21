@@ -1,4 +1,4 @@
-import {liveFrame} from '../live.js'
+import {liveFrame,phonePacket} from '../live.js'
 // Wut Browser WUT2 receiver, based on direct-worker.js and shared-apps.ts at
 // 3483eba62f3127d501effdbf1466b10172f4a81e. View only, no input or keyboard operations.
 const relay='https://wut-scan-qr.thanawutmalirum29.workers.dev'
@@ -7,8 +7,8 @@ const encode=value=>new TextEncoder().encode(value)
 const toHex=buffer=>Array.from(new Uint8Array(buffer),b=>b.toString(16).padStart(2,'0')).join('')
 const sha=async value=>toHex(await crypto.subtle.digest('SHA-256',encode(value)))
 const unhex=s=>Uint8Array.from(s.match(/../g),byte=>parseInt(byte,16))
-function check(ok){if(!ok)throw Error('ตรวจข้อมูลจาก Wut ไม่ผ่าน')}
-function problem(reason){throw Error(reason==='skew'?'ตรวจเวลา Android และ iPad ให้ตรงกัน':'รูปแบบคำตอบจาก Wut ไม่ถูกต้อง')}
+function check(ok){if(!ok)throw Error('ตรวจข้อมูลจากมือถือ ไม่ผ่าน')}
+function problem(reason){throw Error(reason==='skew'?'ตรวจเวลา Android และ iPad ให้ตรงกัน':'รูปแบบคำตอบจากมือถือ ไม่ถูกต้อง')}
 async function webPeer(row,body,signal) {
     check(hex(row.id) && hex(row.token))
     const mac = await crypto.subtle.importKey('raw',unhex(row.token),{name:'HMAC',hash:'SHA-256'},false,['sign'])
@@ -24,7 +24,7 @@ async function webPeer(row,body,signal) {
     packet.set(iv,32)
     packet.set(new Uint8Array(cipher),44)
     const frame=body.op==='sharedApp'&&body.action==='frame'
-    const response=await ((frame&&liveFrame(row.id,packet,signal))||fetch('/api/studio/wut',{
+    const response=row.pulse?await phonePacket(row.id,packet,signal):await ((frame&&liveFrame(row.id,packet,signal))||fetch('/api/studio/wut',{
       method:'POST',signal,credentials:'same-origin',mode:'same-origin',cache:'no-store',redirect:'error',
       headers:{'Content-Type':'application/octet-stream','X-Wut-Route':row.id,'X-Pulse':'paper'},body:packet}))
     if (!response.ok) throw Object.assign(Error('ส่งข้อมูล Wut ไม่สำเร็จ ตรวจโฮสต์และ QR'),{status:response.status})
@@ -47,12 +47,20 @@ async function webPeer(row,body,signal) {
       additionalData:await crypto.subtle.digest('SHA-256',packet)},await key('response'),answer.subarray(12))
     const result=JSON.parse(new TextDecoder().decode(plain))
     if (result.ok===false && result.error==='clock') problem('skew')
-    if (result.ok!==true || !result.value) throw Error('Wut ปฏิเสธคำขอ ตรวจสิทธิ์ดูแอปบน Android')
+    if (result.ok!==true || !result.value) throw Error('มือถือปฏิเสธคำขอ ตรวจสิทธิ์ดูแอปบน Android')
     return result.value
 }
 
 export async function invite(code){
-  if(!/^WUT2\.[a-zA-Z0-9_-]{1,1200}$/.test(code))throw Error('ต้องใช้ QR จาก Wut Cloud Host')
+  if(/^PULSEIQ1\.[a-zA-Z0-9_-]{1,1200}$/.test(code)){
+    let t
+    try{t=JSON.parse(atob(code.slice(9).replace(/-/g,'+').replace(/_/g,'/')))}catch{throw Error('QR ไม่สมบูรณ์')}
+    check(t?.protocol==='pulse-iq-1'&&hex(t.id)&&hex(t.token))
+    if(!Number.isSafeInteger(t.expires)||t.expires<=Date.now()||t.expires>Date.now()+150000)
+      throw Error('QR หมดอายุแล้ว สร้างใหม่ใน Pulse IQ Share')
+    return {id:t.id,token:t.token,pulse:true}
+  }
+  if(!/^WUT2\.[a-zA-Z0-9_-]{1,1200}$/.test(code))throw Error('ใช้ QR จาก Pulse IQ Share')
   let t
   try{t=JSON.parse(atob(code.slice(5).replace(/-/g,'+').replace(/_/g,'/')))}catch{throw Error('QR ไม่สมบูรณ์')}
   check(t?.protocol==='wut-peer-v2'&&t.scope==='tabs'&&hex(t.id)&&hex(t.token)&&t.seededGrant===true)
@@ -85,13 +93,14 @@ export class Receiver{
     this.frame=frame;this.status=status;this.expired=expired
   }
   get paired(){return this.#row!==null}
+  get pulse(){return !!this.#row?.pulse}
   get streaming(){return !!this.#binding}
   async pair(code){
     this.stop(true)
     const version=this.#version
     const ticket=await invite(code)
     const seed=toHex(crypto.getRandomValues(new Uint8Array(32)))
-    const row={id:ticket.id,token:await sha(['wut-peer-v2','grant',ticket.id,ticket.token,seed].join('|'))}
+    const row={id:ticket.id,pulse:ticket.pulse,token:await sha(['wut-peer-v2','grant',ticket.id,ticket.token,seed].join('|'))}
     if(version!==this.#version)return false
     let ack
     try{ack=await this.#call(ticket,{op:'pair',name:'PulseTrade',seed})}

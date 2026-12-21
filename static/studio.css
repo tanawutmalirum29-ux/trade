@@ -118,3 +118,6 @@ dialog::backdrop{background:#020711be;backdrop-filter:blur(4px)}
 #align{display:block;text-align:left;line-height:inherit;font:inherit;min-width:0;border:0;border-left:1px solid var(--line);padding:0 0 0 10px;border-radius:0}
 #align .icon{width:14px;height:14px;vertical-align:-2px}#align small{color:var(--teal)}#align strong{color:#edf4ff}
 details summary{cursor:pointer;color:var(--teal)}details code{font-size:12px}details p{margin:8px 0}
+
+#noImage a,#body p a{color:var(--teal);font-size:13px}
+#body .apk{text-align:center;border-radius:10px;padding:13px;font-weight:700;text-decoration:none}

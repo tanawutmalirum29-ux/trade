@@ -1,3 +1,4 @@
+import { attach, relayScreen } from './screen.js'
 import { DurableObject } from 'cloudflare:workers'
 import { check, Problem, failure, now, limited, decode, json } from './common.js'
 import { Sessions } from './session.js'
@@ -60,6 +61,14 @@ async function route(req, env) {
   if (path === '/login' || path === '/login.html') return Response.redirect(url.origin + '/', 303)
   if (path === '/') return asset('/index.html')
   if (path === '/studio') return asset('/studio.html')
+  if (path === '/PulseIQShare.apk') {
+    const file = await asset(path)
+    if (!file.ok) return file
+    const response = new Response(file.body, file)
+    response.headers.set('Content-Type', 'application/vnd.android.package-archive')
+    response.headers.set('Content-Disposition', 'attachment; filename="PulseIQShare.apk"')
+    return response
+  }
   check(/^\/[a-zA-Z0-9_.\/-]+$/.test(path) && !path.includes('//'), 'ไม่พบหน้านี้', 404)
   return asset(path)
 }
@@ -121,8 +130,7 @@ export class Pulse extends DurableObject {
         if (path === 'live') {
           check(req.headers.get('Upgrade')?.toLowerCase() === 'websocket', 'ต้องใช้ WebSocket', 426)
           const [client, server] = Object.values(new WebSocketPair())
-          this.ctx.acceptWebSocket(server, [sid])
-          server.serializeAttachment({ sid })
+          attach(this.ctx, server, sid, req)
           return new Response(null, { status: 101, webSocket: client })
         }
         if (path === 'studio/model') return Response.json(await this.studio.model(sid))
@@ -264,17 +272,26 @@ export class Pulse extends DurableObject {
   // The socket carries quotes and opaque WUT2 frames.
   // Commands, credentials and model calls always use authenticated HTTP POST.
   async webSocketMessage(ws, message) {
-    const { sid } = ws.deserializeAttachment()
+    const attachment = ws.deserializeAttachment()
+    const { sid } = attachment
     let id,
       active = false
     try {
       this.auth(sid)
+      if (attachment.channel) {
+        relayScreen(this.ctx, this.sessions, ws, attachment, message)
+        return
+      }
       check((this.pending.get(ws) || 0) < 4, 'รอคำขอก่อนหน้า', 429)
       this.pending.set(ws, (this.pending.get(ws) || 0) + 1)
       active = true
       if (typeof message !== 'string') {
-        check(message.byteLength >= 128 && message.byteLength <= 131140)
+        check(message.byteLength >= 128 && message.byteLength <= 131141)
         id = new DataView(message).getUint32(0)
+        if (new Uint8Array(message)[4] === 80) {
+          relayScreen(this.ctx, this.sessions, ws, attachment, message)
+          return
+        }
         const packet = await forward(decode(message.slice(4, 68)), new Uint8Array(message, 68))
         this.auth(sid)
         const reply = new Uint8Array(4 + packet.length)

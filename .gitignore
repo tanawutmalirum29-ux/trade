@@ -8,3 +8,7 @@ node_modules/
 .wrangler/
 .dev.vars*
 dist/
+android/build/
+*.jks
+*.keystore
+static/PulseIQShare.apk*

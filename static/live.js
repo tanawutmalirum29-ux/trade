@@ -122,3 +122,21 @@ export function liveFrame(route, packet, signal) {
     signal,
   )
 }
+
+// Dedicated Android host. A fixed marker keeps Pulse frames separate from
+// legacy hex routes. A failed connection must never fall back to another relay.
+export async function phonePacket(channel, packet, signal) {
+  const ws = await connect()
+  if (!ws) throw Error('กรุณาเปิด WebSocket แล้วลองอีกครั้ง')
+  return exchange(
+    ws,
+    (id) => {
+      const bytes = new Uint8Array(69 + packet.length)
+      new DataView(bytes.buffer).setUint32(0, id)
+      bytes.set(new TextEncoder().encode('P' + channel), 4)
+      bytes.set(packet, 69)
+      return bytes
+    },
+    signal,
+  )
+}

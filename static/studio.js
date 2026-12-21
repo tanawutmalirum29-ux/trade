@@ -285,13 +285,34 @@ const receiver=new Receiver({
   status:msg=>text('wutStatus',msg),expired:clearImage
 })
 function scanPhone(){
-  scan('สแกนจอ Android','บน Android 14 ขึ้นไป เปิด Wut Cloud Host และ Relay มาตรฐาน แล้วสร้าง QR จับคู่ให้ iPad สแกน เลือกแชร์เฉพาะ IQ Option แบบดูอย่างเดียว',async(code,id)=>{
-    if(!code.startsWith('WUT2.'))throw Error('โปรดใช้ QR จับคู่จาก Wut')
+  scan('สแกนจอ Android','เปิด Pulse IQ Share บน Android 14 ขึ้นไป เข้าระบบด้วยรหัสเว็บ แล้วสแกน QR ที่มือถือแสดง<br><a href="/PulseIQShare.apk" download>ดาวน์โหลด Pulse IQ Share สำหรับ Android</a>',async(code,id)=>{
+    if(!/^(PULSEIQ1|WUT2)\./.test(code))throw Error('โปรดใช้ QR จับคู่จอ Android')
     if(await receiver.pair(code)&&id===mod)manageWut()
   })
 }
 function manageWut(){
   if(!receiver.paired&&!screenRequired)return scanPhone()
+  if(receiver.pulse){
+    const n=show('Pulse IQ Share · Android',
+      '<p>กดเริ่มแชร์บนมือถือ เลือกแชร์แอปเดียว แล้วเลือก IQ Option เปิดแอปไว้ด้านหน้า</p>'+
+      '<button class="primary" id="watchIQ">ดูจอ IQ Option</button>'+
+      (hasFrame()?'<button class="soft" id="selectArea">เลือกส่วนของภาพให้ AI อ่าน</button>':'')+
+      '<button class="outline" id="relink">สแกน QR ใหม่</button><button class="danger" id="unpair">เลิกเชื่อมจอ</button>'+
+      '<small>ภาพส่งแบบเข้ารหัส ดูอย่างเดียว หยุดการจับภาพได้จากการแจ้งเตือนบนมือถือ</small>')
+    $('relink').onclick=scanPhone
+    if($('selectArea'))$('selectArea').onclick=visionDialog
+    $('unpair').onclick=()=>{toggleStudy(false);receiver.stop();screenRequired=false;closeModal();displayPhone(false)}
+    $('watchIQ').onclick=e=>working(e.currentTarget,async()=>{
+      const [app]=await receiver.list()
+      if(n!==mod)return
+      if(app?.name!=='IQ Option')throw Error('ไม่พบ IQ Option')
+      interrupt('เปลี่ยนจอ');screenRequired=true
+      if(await receiver.open(app)&&n===mod){
+        closeModal();displayPhone(true);text('wutStatus','รอภาพจาก IQ Option บน Android')
+      }else receiver.stop(false)
+    })
+    return
+  }
   const n=show('จอ Android · Wut',
     '<p>ใน Wut เลือกอุปกรณ์ PulseTrade แล้วแชร์ IQ Option แบบดูอย่างเดียว จากนั้นดึงรายชื่อแอปและเปิด IQ ไว้ด้านหน้า</p>'+
     (receiver.paired?'<button class="primary" id="listApps">ดึงรายชื่อแอปที่อนุญาต</button><div id="apps"></div>':'')+
@@ -701,3 +722,9 @@ function loadModel(){
   request('studio/model').then(data=>{modelLoaded=true;setModel(data)}).catch(e=>toast(e.message))
 }
 change();fetchNews();syncStudy();loadModel()
+if(location.hash==='#install'){
+  show('ติดตั้ง Pulse IQ Share','<p>สำหรับ Android 14 ขึ้นไปที่รองรับการแชร์แอปเดียว ใช้กับ IQ Option รุ่น com.iqoption</p>'+
+    '<a class="primary apk" href="/PulseIQShare.apk" download>ดาวน์โหลด APK · รุ่น 1.0</a>'+
+    '<p>เปิดแอป กรอกรหัสเว็บ PulseTrade แล้วกดสร้าง QR ส่วนตัว บน iPad เปิดจอ AI และเลือกสแกน QR จอ</p>'+
+    '<small>แอปใช้สิทธิ์ดูข้อมูลการใช้งานเพื่อตรวจว่า IQ Option อยู่ด้านหน้า เลือกแชร์เฉพาะ IQ Option ไม่เลือกทั้งจอ</small>')
+}
